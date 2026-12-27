@@ -8,7 +8,7 @@
   "updated_at": "2026-12-27T08:03:56.817783+00:00",
   "heartbeat_at": "2026-12-27T08:03:56.817815+00:00",
   "paused": false,
-  "abort_requested": true,
+  "abort_requested": false,
   "boss_approved_script": false,
   "boss_approved_publish": true,
   "scheduled_publish_at": null,
