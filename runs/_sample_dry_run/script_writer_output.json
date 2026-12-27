@@ -1,0 +1,84 @@
+{
+  "run_id": "_sample_dry_run",
+  "stage": "script_writer",
+  "status": "passed",
+  "title": "ट्रेन के खाली डिब्बे में कौन था? #Shorts",
+  "series_info": {
+    "series_name": "Rat ka Safar",
+    "part": 1,
+    "total_parts": 3
+  },
+  "language": "hi",
+  "target_duration_sec": 42,
+  "hook": "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।",
+  "scenes": [
+    {
+      "scene_id": 1,
+      "duration_sec": 7,
+      "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Vertical 9:16 shot down empty Indian sleeper Coach S-7, cool-teal flickering lights, Aarav by dark rain window.",
+      "voiceover_text": "जब ट्रेन आधी रात को खाली हुई, तो एस-सेवन डिब्बे में सन्नाटा गूंज रहा था।",
+      "voice_style": "whispered tense suspense, slow pacing",
+      "caption_text": "रात 1:15 बजे... डिब्बा खाली था",
+      "sfx": "distant train clatter, faint wind"
+    },
+    {
+      "scene_id": 2,
+      "duration_sec": 7,
+      "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Close-up of Aarav looking at his worn wristwatch stuck at 1:15 AM, amber practical light on face.",
+      "voiceover_text": "आरव ने घड़ी देखी... एक बजकर पंद्रह मिनट। पिछले दस मिनट से सुई वहीं रुकी थी।",
+      "voice_style": "uneasy realization, quiet pauses",
+      "caption_text": "घड़ी 1:15 पर रुक चुकी थी",
+      "sfx": "slow clock tick stopping dead"
+    },
+    {
+      "scene_id": 3,
+      "duration_sec": 7,
+      "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Over-the-shoulder shot toward dark window glass; Aarav's reflection stares back motionless with teal rim light.",
+      "voiceover_text": "तभी उसने खिड़की के शीशे में देखा। आरव ने पलक झपकाई... पर उसका अक्स नहीं हिला।",
+      "voice_style": "hushed dread, slow cadence",
+      "caption_text": "उसका अक्स... हिला ही नहीं",
+      "sfx": "low sub-bass swell, faint glass hum"
+    },
+    {
+      "scene_id": 4,
+      "duration_sec": 7,
+      "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Medium shot of empty corridor, swinging brass latch trembling as thick amber-teal fog creeps under the steel door.",
+      "voiceover_text": "दरवाज़े की कुंडी अचानक अपने आप कांपने लगी, और नीचे से ठंडा कोहरा अंदर आने लगा।",
+      "voice_style": "tense trembling whisper, measured pace",
+      "caption_text": "बाहर कोई दरवाज़ा खोल रहा था",
+      "sfx": "metallic door latch rattle, cold wind"
+    },
+    {
+      "scene_id": 5,
+      "duration_sec": 7,
+      "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Dramatic close-up of the reflection inside the glass tilting its head and raising one finger slowly.",
+      "voiceover_text": "शीशे के अंदर खड़े दूसरे आरव ने उंगली उठाई और धीरे से कहा... पीछे मत मुड़ना।",
+      "voice_style": "low eerie whisper, sharp pause before warning",
+      "caption_text": "\"पीछे मत मुड़ना...\"",
+      "sfx": "three soft knocks on glass"
+    },
+    {
+      "scene_id": 6,
+      "duration_sec": 7,
+      "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Exterior foggy Platform 7, buzzing sodium lamp, rusted analog clock fixed at 1:15, cliffhanger fade.",
+      "voiceover_text": "जब रोशनी लौटी तो डिब्बा खाली था... और प्लेटफ़ॉर्म पर सिर्फ़ एक आवाज़ बची। भाग दो कल।",
+      "voice_style": "ominous cliffhanger tone",
+      "caption_text": "भाग 2 कल... Follow करें!",
+      "sfx": "distant train horn echoing away"
+    }
+  ],
+  "youtube_metadata": {
+    "description": "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।\n\nसीरीज़: Rat ka Safar (भाग 1/3)\nAI एनिमेशन और सिंथेटिक वॉइसओवर के साथ निर्मित। #Shorts #HindiHorror #Mystery",
+    "tags": [
+      "shorts",
+      "hindi horror",
+      "mystery",
+      "3d animation",
+      "shortsfactory",
+      "train story"
+    ],
+    "category_id": "24",
+    "contains_synthetic_media": true
+  },
+  "estimated_cost_usd": 0.0
+}

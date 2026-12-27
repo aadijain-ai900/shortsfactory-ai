@@ -1,0 +1,26 @@
+# Core & Configuration
+pydantic>=2.9.0,<3.0.0
+pyyaml>=6.0.2,<7.0.0
+python-dotenv>=1.0.1,<2.0.0
+tzdata>=2024.2
+
+# Gemini API (2026 SDK supporting gemini-3.8-flash-tts speech_metadata & Interactions API)
+google-genai>=2.24.0
+
+# YouTube Data API v3 & OAuth 2.0
+google-api-python-client>=2.150.0
+google-auth>=2.35.0
+google-auth-oauthlib>=1.2.1
+google-auth-httplib2>=0.2.0
+
+# Media & Images (thumbnail generation, readability check, hero fallback)
+Pillow>=10.4.0
+
+# HTTP & Boss Control Center Dashboard
+fastapi>=0.115.0,<1.0.0
+uvicorn[standard]>=0.32.0,<1.0.0
+httpx>=0.27.2,<1.0.0
+
+# Testing
+pytest>=8.3.0,<9.0.0
+pytest-asyncio>=0.24.0,<1.0.0

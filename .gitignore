@@ -1,0 +1,39 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+
+# Secrets & credentials (NEVER commit)
+.env
+.env.*
+!.env.example
+config/.env
+token.json
+*token*.json
+client_secrets*.json
+*credentials*.json
+*.pem
+*.key
+
+# Runtime outputs (keep _sample_dry_run tracked as verifiable dry-run proof, excluding heavy intermediates)
+runs/*
+!runs/_sample_dry_run/
+!runs/_sample_dry_run/**
+runs/_sample_dry_run/media/
+runs/.locks/
+runs/*.lock
+runs/daily_budget.json
+runs/youtube_quota.json
+runs/topic_history.json
+runs/upload_registry.json
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,20 @@
+{
+  "run_id": "_sample_dry_run",
+  "stage": "video_publisher",
+  "status": "passed",
+  "mode": "DRY_RUN",
+  "dry_run": true,
+  "payload_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/youtube_upload_payload.json",
+  "dedupe_hash": "13e5756a7e0cf7c216390d87ca4289d693a4276dae03dd125763d5eca41c3c8e",
+  "video_id": "DRY_RUN__sample_dry_run",
+  "video_url": null,
+  "privacy_status": "private",
+  "publish_at": null,
+  "contains_synthetic_media": true,
+  "thumbnail_uploaded": false,
+  "thumbnail_fallback_timestamp_sec": 14.7,
+  "warnings": [
+    "Dry run simulated — no YouTube API upload executed."
+  ],
+  "estimated_cost_usd": 0.0
+}

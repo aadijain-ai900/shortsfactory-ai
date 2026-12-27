@@ -1,0 +1,15 @@
+{
+  "run_id": "_sample_dry_run",
+  "stage": "thumbnail_creator",
+  "status": "passed",
+  "thumbnail_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/thumbnail.png",
+  "hero_frame_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/hero_frame.png",
+  "hero_frame_timestamp_sec": 14.7,
+  "width": 1080,
+  "height": 1920,
+  "hook_text": "ट्रेन के खाली डिब्बे में",
+  "model_used": "gemini-nano-banana-2.1",
+  "readability_score": 0.495,
+  "readability_passed": true,
+  "estimated_cost_usd": 0.0
+}

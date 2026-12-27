@@ -1,0 +1,126 @@
+name: ShortsFactory AI Daily Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Run mode: mock (zero cost) or live (real API calls)"
+        required: true
+        default: "mock"
+        type: choice
+        options:
+          - mock
+          - live
+      publish_mode:
+        description: "Override publish mode (optional)"
+        required: false
+        default: "PRIVATE_REVIEW"
+        type: choice
+        options:
+          - DRY_RUN
+          - PRIVATE_REVIEW
+          - SCHEDULED
+          - PUBLIC
+      auto_approve:
+        description: "Auto-approve Stage 5 (only recommended for mock mode)"
+        required: false
+        default: false
+        type: boolean
+
+  schedule:
+    # 03:30 UTC = 09:00 AM IST (Asia/Kolkata)
+    # Guarded by repository variable ENABLE_LIVE_SCHEDULE == 'true' so it never spends API budget accidentally.
+    - cron: "30 3 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shortsfactory-daily-run
+  cancel-in-progress: false
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    env:
+      TZ: "Asia/Kolkata"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      YOUTUBE_CLIENT_SECRETS_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRETS_JSON }}
+      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      NOTIFIER_WEBHOOK_URL: ${{ secrets.NOTIFIER_WEBHOOK_URL }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install FFmpeg and Devanagari fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-noto-core fontconfig
+          fc-cache -fv >/dev/null 2>&1
+
+      - name: Install Python dependencies
+        run: |
+          python3 -m pip install --upgrade pip -q
+          python3 -m pip install -r requirements.txt -q
+
+      - name: Verify environment setup
+        run: python3 scripts/verify_setup.py --allow-missing-secrets
+
+      - name: Determine effective run mode
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RUN_MODE="${{ inputs.mode }}"
+            PUBLISH_MODE="${{ inputs.publish_mode }}"
+            AUTO_APPROVE="${{ inputs.auto_approve }}"
+          elif [ "${{ vars.ENABLE_LIVE_SCHEDULE }}" = "true" ]; then
+            RUN_MODE="live"
+            PUBLISH_MODE="PRIVATE_REVIEW"
+            AUTO_APPROVE="false"
+          else
+            echo "ENABLE_LIVE_SCHEDULE is not 'true' — running safely in mock mode (zero spend)."
+            RUN_MODE="mock"
+            PUBLISH_MODE="DRY_RUN"
+            AUTO_APPROVE="true"
+          fi
+          echo "run_mode=${RUN_MODE}" >> "$GITHUB_OUTPUT"
+          echo "publish_mode=${PUBLISH_MODE}" >> "$GITHUB_OUTPUT"
+          echo "auto_approve=${AUTO_APPROVE}" >> "$GITHUB_OUTPUT"
+
+      - name: Execute ShortsFactory AI pipeline
+        run: |
+          ARGS="--${{ steps.mode.outputs.run_mode }} --publish-mode ${{ steps.mode.outputs.publish_mode }}"
+          if [ "${{ steps.mode.outputs.auto_approve }}" = "true" ]; then
+            ARGS="${ARGS} --auto-approve"
+          fi
+          python3 scripts/run_daily.py ${ARGS}
+
+      - name: Upload run outputs as GitHub Actions artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shortsfactory-run-${{ github.run_id }}
+          retention-days: 14
+          path: |
+            runs/*/state.json
+            runs/*/logs.jsonl
+            runs/*/daily_summary.md
+            runs/*/*.mp4
+            runs/*/*.png
+            runs/*/*.json
+            !runs/_sample_dry_run/**

@@ -1,0 +1,20 @@
+{
+  "run_id": "_sample_dry_run",
+  "stage": "video_editor",
+  "status": "passed",
+  "output_video_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/final_short.mp4",
+  "video_sha256": "6dc3e75168bb8d931aa45840a66bed5ebc232ed6e1cef3ad19bed25c6941fa35",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30.0,
+  "duration_sec": 42.0,
+  "has_audio": true,
+  "video_codec": "h264",
+  "audio_codec": "aac",
+  "measured_lufs": -14.0,
+  "font_used": "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+  "captions_burned": true,
+  "safe_zone_verified": true,
+  "file_size_bytes": 2933222,
+  "estimated_cost_usd": 0.0
+}

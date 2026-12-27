@@ -1,0 +1,85 @@
+# ShortsFactory AI — Central Channel & Pipeline Configuration
+# Edit values here without modifying Python code.
+
+channel:
+  name: "ShortsFactory AI — Horror & Mystery"
+  timezone: "Asia/Kolkata"
+  daily_run_time: "09:00"
+  language: "hi"  # Supported: "hi", "en", "hi-en"
+  niche: "3D stylized animated horror & mystery stories"
+  target_duration_sec: 42
+  min_duration_sec: 30
+  max_duration_sec: 55
+  aspect_ratio: "9:16"
+  width: 1080
+  height: 1920
+  fps: 30
+  publish_mode: "PRIVATE_REVIEW"  # DRY_RUN | PRIVATE_REVIEW | SCHEDULED | PUBLIC
+  videos_per_day: 1
+  daily_budget_usd: 2.00
+  category_id: "24"  # Entertainment
+  default_tags:
+    - "shorts"
+    - "hindi horror"
+    - "mystery"
+    - "3d animation"
+    - "shortsfactory"
+
+media:
+  # Leave null/empty to auto-detect Noto Sans Devanagari Bold (with FreeSansBold fallback).
+  font_path: null
+  caption_font_size: 62
+  # Central 4:5 Shorts safe zone on 1080x1920 canvas
+  safe_zone_top_px: 285
+  safe_zone_bottom_px: 1635
+  safe_zone_margin_x_px: 96
+  target_lufs: -14.0
+  true_peak_db: -1.5
+  lra: 11.0
+  bgm_volume: 0.16
+  max_parallel_clips: 1  # Sequential (1) or bounded parallel (2)
+  audio_sample_rate: 48000
+  video_crf: 21
+
+# Active 2026 Gemini models (NEVER use veo-3.1-*, legacy imagen-*, or gemini-4-argon)
+models:
+  text_model: "gemini-3.8-flash"          # Swappable: gemini-4-hydrogen | gemini-4-carbon
+  video_model: "gemini-omni-1.2-flash"    # 3-15s vertical video clips via Interactions API
+  tts_model: "gemini-3.8-flash-tts"       # Swappable: gemini-3.8-flash-lite-tts (v1beta + speech_metadata)
+  tts_api_version: "v1beta"
+  tts_voice: "Kore"
+  image_model: "gemini-nano-banana-2.1"   # Swappable: gemini-nano-banana-3 | gemini-3-pro-image
+
+# Conservative cost estimates (USD) used for pre-call budget gating
+pricing:
+  text_input_per_1m_usd: 0.75
+  text_output_per_1m_usd: 3.75
+  video_per_second_usd: 0.03
+  tts_per_1k_chars_usd: 0.02
+  image_per_call_usd: 0.035
+
+retries:
+  transient_max_attempts: 3
+  transient_base_delay_sec: 1.5
+  schema_repair_max_attempts: 2
+
+youtube:
+  resumable_chunk_size_bytes: 262144  # 256 KB
+  insert_daily_bucket_limit: 100      # June 2026+: separate 100-call/day bucket for videos.insert
+  default_pool_daily_limit: 10000     # Default pool (thumbnails.set = 50 units)
+  thumbnails_set_cost_units: 50
+  processing_poll_interval_sec: 5
+  processing_max_polls: 24
+  contains_synthetic_media: true
+  made_for_kids: false
+  quota_reset_timezone: "America/Los_Angeles"
+
+dashboard:
+  host: "0.0.0.0"
+  port: 8787
+  poll_interval_ms: 2500
+
+banned_model_prefixes:
+  - "veo-3.1-"
+  - "imagen-"
+  - "gemini-4-argon"

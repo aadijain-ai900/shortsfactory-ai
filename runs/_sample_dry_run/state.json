@@ -1,0 +1,636 @@
+{
+  "run_id": "_sample_dry_run",
+  "mode": "mock",
+  "publish_mode": "DRY_RUN",
+  "status": "passed",
+  "current_stage": null,
+  "created_at": "2026-12-27T07:54:36.799562+00:00",
+  "updated_at": "2026-12-27T08:03:56.817783+00:00",
+  "heartbeat_at": "2026-12-27T08:03:56.817815+00:00",
+  "paused": false,
+  "abort_requested": true,
+  "boss_approved_script": false,
+  "boss_approved_publish": true,
+  "scheduled_publish_at": null,
+  "daily_budget_usd": 2.0,
+  "total_estimated_cost_usd": 0.0,
+  "workers": {
+    "topic_scout": {
+      "stage": "topic_scout",
+      "display_name": "Topic & Trend Scout",
+      "order": 0,
+      "status": "passed",
+      "attempts": 1,
+      "repair_attempts": 0,
+      "started_at": "2026-12-27T07:54:36.807613+00:00",
+      "finished_at": "2026-12-27T07:54:36.815030+00:00",
+      "elapsed_sec": 0.001,
+      "heartbeat_at": "2026-12-27T07:54:36.814683+00:00",
+      "prompt_input": "You are Topic & Trend Scout for ShortsFactory AI.\nNiche: 3D stylized animated horror & mystery stories\nLanguage: hi\nActive Series: Rat ka Safar (Part 1 of 3)\nSeries Logline: A midnight sleeper train passenger notices Coach S-7 keeps repeating the same 1:15 AM stop — and his own reflection is moving a second behind him.\nDo NOT repeat any past titles: []\nReturn STRICT JSON matching TopicProposal with run_id='_sample_dry_run', stage='topic_scout', status='passed', topic_id, title_idea, hook_angle, series_info, language, niche, keywords, rationale.",
+      "output_json": {
+        "run_id": "_sample_dry_run",
+        "stage": "topic_scout",
+        "status": "passed",
+        "topic_id": "rat-ka-safar-pt1",
+        "title_idea": "ट्रेन के खाली डिब्बे में कौन था?",
+        "hook_angle": "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।",
+        "series_info": {
+          "series_name": "Rat ka Safar",
+          "part": 1,
+          "total_parts": 3
+        },
+        "language": "hi",
+        "niche": "3D stylized animated horror & mystery stories",
+        "keywords": [
+          "shorts",
+          "hindi horror",
+          "3d animation",
+          "mystery",
+          "train story"
+        ],
+        "rationale": "Immediate 0-3s visual curiosity gap with recurring series cliffhanger.",
+        "estimated_cost_usd": 0.0
+      },
+      "artifacts": [],
+      "qa_report": {
+        "run_id": "_sample_dry_run",
+        "stage": "topic_scout",
+        "passed": true,
+        "checks": [
+          {
+            "name": "secret_leak_check",
+            "passed": true,
+            "detail": "No secrets leaked in artifact.",
+            "severity": "blocking"
+          },
+          {
+            "name": "no_repeat_topic",
+            "passed": true,
+            "detail": "Unique topic.",
+            "severity": "blocking"
+          },
+          {
+            "name": "series_bounds",
+            "passed": true,
+            "detail": "Part 1/3",
+            "severity": "blocking"
+          }
+        ],
+        "blocking_issues": [],
+        "warnings": [],
+        "checked_at": "2026-12-27T07:54:36.814802+00:00"
+      },
+      "error_message": null,
+      "error_traceback": null,
+      "estimated_cost_usd": 0.0
+    },
+    "script_writer": {
+      "stage": "script_writer",
+      "display_name": "Script Writer",
+      "order": 1,
+      "status": "passed",
+      "attempts": 1,
+      "repair_attempts": 0,
+      "started_at": "2026-12-27T07:54:36.821155+00:00",
+      "finished_at": "2026-12-27T07:54:36.828331+00:00",
+      "elapsed_sec": 0.002,
+      "heartbeat_at": "2026-12-27T07:54:36.827550+00:00",
+      "prompt_input": "You are Script Writer for ShortsFactory AI.\nWrite a tight vertical 9:16 YouTube Short script (~42s, range 30-55s).\nTopic: ट्रेन के खाली डिब्बे में कौन था?\nHook angle: रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।\nLanguage: hi\nSeries: {\"series_name\":\"Rat ka Safar\",\"part\":1,\"total_parts\":3}\nVisual style bible: 3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition.\nCharacters: [{\"id\": \"aarav\", \"name\": \"Aarav\", \"role\": \"protagonist\", \"appearance\": \"Mid-20s Indian man, stylized 3D proportions, tousled dark hair, subtle tired eyes, wearing an olive-charcoal utility jacket over a muted grey crewneck, worn leather wristwatch showing 1:15.\", \"voice_speaker\": \"narrator_aarav\", \"default_voice_style\": \"quiet tense Hindi storytelling, measured suspense pacing, slight breathiness on cliffhangers\", \"reference_sheet_path\": null}, {\"id\": \"reflection_entity\", \"name\": \"Coach S-7 Reflection\", \"role\": \"antagonist_mystery\", \"appearance\": \"Mirror double of Aarav seen only inside train windows and dark steel doors, wearing the exact olive-charcoal jacket, unnaturally still posture, faint teal rim-light halo, subtle head tilt.\", \"voice_speaker\": \"whisper_echo\", \"default_voice_style\": \"low hushed whisper, eerie stillness, slow cadence\", \"reference_sheet_path\": null}]\nRules:\n- Each scene duration_sec MUST be 3..15.\n- Keep voice_style SEPARATE from voiceover_text (never put stage directions inside voiceover_text).\n- Include #Shorts in title or description.\n- Set youtube_metadata.contains_synthetic_media = true.\nReturn STRICT JSON matching ScriptArtifact.",
+      "output_json": {
+        "run_id": "_sample_dry_run",
+        "stage": "script_writer",
+        "status": "passed",
+        "title": "ट्रेन के खाली डिब्बे में कौन था? #Shorts",
+        "series_info": {
+          "series_name": "Rat ka Safar",
+          "part": 1,
+          "total_parts": 3
+        },
+        "language": "hi",
+        "target_duration_sec": 42,
+        "hook": "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।",
+        "scenes": [
+          {
+            "scene_id": 1,
+            "duration_sec": 7,
+            "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Vertical 9:16 shot down empty Indian sleeper Coach S-7, cool-teal flickering lights, Aarav by dark rain window.",
+            "voiceover_text": "जब ट्रेन आधी रात को खाली हुई, तो एस-सेवन डिब्बे में सन्नाटा गूंज रहा था।",
+            "voice_style": "whispered tense suspense, slow pacing",
+            "caption_text": "रात 1:15 बजे... डिब्बा खाली था",
+            "sfx": "distant train clatter, faint wind"
+          },
+          {
+            "scene_id": 2,
+            "duration_sec": 7,
+            "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Close-up of Aarav looking at his worn wristwatch stuck at 1:15 AM, amber practical light on face.",
+            "voiceover_text": "आरव ने घड़ी देखी... एक बजकर पंद्रह मिनट। पिछले दस मिनट से सुई वहीं रुकी थी।",
+            "voice_style": "uneasy realization, quiet pauses",
+            "caption_text": "घड़ी 1:15 पर रुक चुकी थी",
+            "sfx": "slow clock tick stopping dead"
+          },
+          {
+            "scene_id": 3,
+            "duration_sec": 7,
+            "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Over-the-shoulder shot toward dark window glass; Aarav's reflection stares back motionless with teal rim light.",
+            "voiceover_text": "तभी उसने खिड़की के शीशे में देखा। आरव ने पलक झपकाई... पर उसका अक्स नहीं हिला।",
+            "voice_style": "hushed dread, slow cadence",
+            "caption_text": "उसका अक्स... हिला ही नहीं",
+            "sfx": "low sub-bass swell, faint glass hum"
+          },
+          {
+            "scene_id": 4,
+            "duration_sec": 7,
+            "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Medium shot of empty corridor, swinging brass latch trembling as thick amber-teal fog creeps under the steel door.",
+            "voiceover_text": "दरवाज़े की कुंडी अचानक अपने आप कांपने लगी, और नीचे से ठंडा कोहरा अंदर आने लगा।",
+            "voice_style": "tense trembling whisper, measured pace",
+            "caption_text": "बाहर कोई दरवाज़ा खोल रहा था",
+            "sfx": "metallic door latch rattle, cold wind"
+          },
+          {
+            "scene_id": 5,
+            "duration_sec": 7,
+            "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Dramatic close-up of the reflection inside the glass tilting its head and raising one finger slowly.",
+            "voiceover_text": "शीशे के अंदर खड़े दूसरे आरव ने उंगली उठाई और धीरे से कहा... पीछे मत मुड़ना।",
+            "voice_style": "low eerie whisper, sharp pause before warning",
+            "caption_text": "\"पीछे मत मुड़ना...\"",
+            "sfx": "three soft knocks on glass"
+          },
+          {
+            "scene_id": 6,
+            "duration_sec": 7,
+            "visual_prompt": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Exterior foggy Platform 7, buzzing sodium lamp, rusted analog clock fixed at 1:15, cliffhanger fade.",
+            "voiceover_text": "जब रोशनी लौटी तो डिब्बा खाली था... और प्लेटफ़ॉर्म पर सिर्फ़ एक आवाज़ बची। भाग दो कल।",
+            "voice_style": "ominous cliffhanger tone",
+            "caption_text": "भाग 2 कल... Follow करें!",
+            "sfx": "distant train horn echoing away"
+          }
+        ],
+        "youtube_metadata": {
+          "description": "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।\n\nसीरीज़: Rat ka Safar (भाग 1/3)\nAI एनिमेशन और सिंथेटिक वॉइसओवर के साथ निर्मित। #Shorts #HindiHorror #Mystery",
+          "tags": [
+            "shorts",
+            "hindi horror",
+            "mystery",
+            "3d animation",
+            "shortsfactory",
+            "train story"
+          ],
+          "category_id": "24",
+          "contains_synthetic_media": true
+        },
+        "estimated_cost_usd": 0.0
+      },
+      "artifacts": [],
+      "qa_report": {
+        "run_id": "_sample_dry_run",
+        "stage": "script_writer",
+        "passed": true,
+        "checks": [
+          {
+            "name": "secret_leak_check",
+            "passed": true,
+            "detail": "No secrets leaked in artifact.",
+            "severity": "blocking"
+          },
+          {
+            "name": "duration_range",
+            "passed": true,
+            "detail": "Total scene duration 42s (allowed 30-55s).",
+            "severity": "blocking"
+          },
+          {
+            "name": "shorts_hashtag",
+            "passed": true,
+            "detail": "#Shorts present in title/description.",
+            "severity": "blocking"
+          },
+          {
+            "name": "synthetic_media_flag",
+            "passed": true,
+            "detail": "contains_synthetic_media must be True.",
+            "severity": "blocking"
+          },
+          {
+            "name": "tts_metadata_separation",
+            "passed": true,
+            "detail": "Style directions kept separate from voiceover_text.",
+            "severity": "warning"
+          },
+          {
+            "name": "policy_risk",
+            "passed": true,
+            "detail": "Clean policy check.",
+            "severity": "blocking"
+          }
+        ],
+        "blocking_issues": [],
+        "warnings": [],
+        "checked_at": "2026-12-27T07:54:36.828047+00:00"
+      },
+      "error_message": null,
+      "error_traceback": null,
+      "estimated_cost_usd": 0.0
+    },
+    "video_creator": {
+      "stage": "video_creator",
+      "display_name": "3D Video & TTS Creator",
+      "order": 2,
+      "status": "passed",
+      "attempts": 1,
+      "repair_attempts": 0,
+      "started_at": "2026-12-27T07:54:36.835166+00:00",
+      "finished_at": "2026-12-27T07:54:56.491625+00:00",
+      "elapsed_sec": 19.65,
+      "heartbeat_at": "2026-12-27T07:54:56.490938+00:00",
+      "prompt_input": "Style Bible: 3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition.\nVideo Model: gemini-omni-1.2-flash (6 clips, 42s total)\nTTS Model: gemini-3.8-flash-tts (v1beta, speech_metadata separated)\nCharacter Reference: Aarav",
+      "output_json": {
+        "run_id": "_sample_dry_run",
+        "stage": "video_creator",
+        "status": "passed",
+        "character_sheet_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/character_sheet.png",
+        "clips": [
+          {
+            "scene_id": 1,
+            "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_01.mp4",
+            "duration_sec": 7.0,
+            "width": 1080,
+            "height": 1920,
+            "has_audio": true,
+            "model_used": "gemini-omni-1.2-flash (mock)",
+            "cost_usd": 0.0
+          },
+          {
+            "scene_id": 2,
+            "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_02.mp4",
+            "duration_sec": 7.0,
+            "width": 1080,
+            "height": 1920,
+            "has_audio": true,
+            "model_used": "gemini-omni-1.2-flash (mock)",
+            "cost_usd": 0.0
+          },
+          {
+            "scene_id": 3,
+            "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_03.mp4",
+            "duration_sec": 7.0,
+            "width": 1080,
+            "height": 1920,
+            "has_audio": true,
+            "model_used": "gemini-omni-1.2-flash (mock)",
+            "cost_usd": 0.0
+          },
+          {
+            "scene_id": 4,
+            "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_04.mp4",
+            "duration_sec": 7.0,
+            "width": 1080,
+            "height": 1920,
+            "has_audio": true,
+            "model_used": "gemini-omni-1.2-flash (mock)",
+            "cost_usd": 0.0
+          },
+          {
+            "scene_id": 5,
+            "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_05.mp4",
+            "duration_sec": 7.0,
+            "width": 1080,
+            "height": 1920,
+            "has_audio": true,
+            "model_used": "gemini-omni-1.2-flash (mock)",
+            "cost_usd": 0.0
+          },
+          {
+            "scene_id": 6,
+            "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_06.mp4",
+            "duration_sec": 7.0,
+            "width": 1080,
+            "height": 1920,
+            "has_audio": true,
+            "model_used": "gemini-omni-1.2-flash (mock)",
+            "cost_usd": 0.0
+          }
+        ],
+        "voiceover_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/voiceover.wav",
+        "voiceover_duration_sec": 42.0,
+        "tts_model_used": "gemini-3.8-flash-tts",
+        "video_model_used": "gemini-omni-1.2-flash",
+        "speech_metadata_used": [
+          {
+            "scene_id": 1,
+            "speech_metadata": {
+              "style": "whispered tense suspense, slow pacing"
+            }
+          },
+          {
+            "scene_id": 2,
+            "speech_metadata": {
+              "style": "uneasy realization, quiet pauses"
+            }
+          },
+          {
+            "scene_id": 3,
+            "speech_metadata": {
+              "style": "hushed dread, slow cadence"
+            }
+          },
+          {
+            "scene_id": 4,
+            "speech_metadata": {
+              "style": "tense trembling whisper, measured pace"
+            }
+          },
+          {
+            "scene_id": 5,
+            "speech_metadata": {
+              "style": "low eerie whisper, sharp pause before warning"
+            }
+          },
+          {
+            "scene_id": 6,
+            "speech_metadata": {
+              "style": "ominous cliffhanger tone"
+            }
+          }
+        ],
+        "estimated_cost_usd": 0.0
+      },
+      "artifacts": [
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/character_sheet.png",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/voiceover.wav",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_01.mp4",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_02.mp4",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_03.mp4",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_04.mp4",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_05.mp4",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_06.mp4"
+      ],
+      "qa_report": {
+        "run_id": "_sample_dry_run",
+        "stage": "video_creator",
+        "passed": true,
+        "checks": [
+          {
+            "name": "secret_leak_check",
+            "passed": true,
+            "detail": "No secrets leaked in artifact.",
+            "severity": "blocking"
+          },
+          {
+            "name": "clips_exist",
+            "passed": true,
+            "detail": "6 clips present.",
+            "severity": "blocking"
+          },
+          {
+            "name": "vertical_aspect_ratio",
+            "passed": true,
+            "detail": "All clips vertical 9:16.",
+            "severity": "blocking"
+          },
+          {
+            "name": "voiceover_present",
+            "passed": true,
+            "detail": "Voiceover 42.00s ready.",
+            "severity": "blocking"
+          }
+        ],
+        "blocking_issues": [],
+        "warnings": [],
+        "checked_at": "2026-12-27T07:54:56.491398+00:00"
+      },
+      "error_message": null,
+      "error_traceback": null,
+      "estimated_cost_usd": 0.0
+    },
+    "video_editor": {
+      "stage": "video_editor",
+      "display_name": "FFmpeg Video Editor",
+      "order": 3,
+      "status": "passed",
+      "attempts": 1,
+      "repair_attempts": 0,
+      "started_at": "2026-12-27T07:54:56.498491+00:00",
+      "finished_at": "2026-12-27T07:55:19.438484+00:00",
+      "elapsed_sec": 22.934,
+      "heartbeat_at": "2026-12-27T07:55:19.437654+00:00",
+      "prompt_input": "FFmpeg assembly: 6 clips -> 1080x1920 @30fps, font=/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf, captions=ASS central 4:5 safe zone, BGM sidechain auto-ducking, loudnorm=-14.0 LUFS",
+      "output_json": {
+        "run_id": "_sample_dry_run",
+        "stage": "video_editor",
+        "status": "passed",
+        "output_video_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/final_short.mp4",
+        "video_sha256": "6dc3e75168bb8d931aa45840a66bed5ebc232ed6e1cef3ad19bed25c6941fa35",
+        "width": 1080,
+        "height": 1920,
+        "fps": 30.0,
+        "duration_sec": 42.0,
+        "has_audio": true,
+        "video_codec": "h264",
+        "audio_codec": "aac",
+        "measured_lufs": -14.0,
+        "font_used": "/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+        "captions_burned": true,
+        "safe_zone_verified": true,
+        "file_size_bytes": 2933222,
+        "estimated_cost_usd": 0.0
+      },
+      "artifacts": [
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/final_short.mp4",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/edit_tmp/captions.ass"
+      ],
+      "qa_report": {
+        "run_id": "_sample_dry_run",
+        "stage": "video_editor",
+        "passed": true,
+        "checks": [
+          {
+            "name": "secret_leak_check",
+            "passed": true,
+            "detail": "No secrets leaked in artifact.",
+            "severity": "blocking"
+          },
+          {
+            "name": "output_mp4_exists",
+            "passed": true,
+            "detail": "2933222 bytes",
+            "severity": "blocking"
+          },
+          {
+            "name": "shorts_resolution",
+            "passed": true,
+            "detail": "1080x1920 (expected 1080x1920)",
+            "severity": "blocking"
+          },
+          {
+            "name": "audio_stream_present",
+            "passed": true,
+            "detail": "AAC audio stream present.",
+            "severity": "blocking"
+          },
+          {
+            "name": "final_duration",
+            "passed": true,
+            "detail": "42.00s (target 30-55s)",
+            "severity": "blocking"
+          },
+          {
+            "name": "devanagari_font_rendering",
+            "passed": true,
+            "detail": "Font used: /usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf",
+            "severity": "blocking"
+          },
+          {
+            "name": "loudness_range",
+            "passed": true,
+            "detail": "Measured -14.0 LUFS (target -14.0 LUFS)",
+            "severity": "warning"
+          }
+        ],
+        "blocking_issues": [],
+        "warnings": [],
+        "checked_at": "2026-12-27T07:55:19.437942+00:00"
+      },
+      "error_message": null,
+      "error_traceback": null,
+      "estimated_cost_usd": 0.0
+    },
+    "thumbnail_creator": {
+      "stage": "thumbnail_creator",
+      "display_name": "Thumbnail Creator",
+      "order": 4,
+      "status": "passed",
+      "attempts": 1,
+      "repair_attempts": 0,
+      "started_at": "2026-12-27T07:55:19.446991+00:00",
+      "finished_at": "2026-12-27T07:55:20.028716+00:00",
+      "elapsed_sec": 0.576,
+      "heartbeat_at": "2026-12-27T07:55:20.028152+00:00",
+      "prompt_input": "High-contrast 9:16 vertical YouTube Shorts cover thumbnail. Style: 3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition.. Subject: 3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition. Vertical 9:16 shot down empty Indian sleeper Coach S-7, cool-teal flickering lights, Aarav by dark rain window.. Bold readable hook text centered in 4:5 safe zone: 'ट्रेन के खाली डिब्बे में'. Negative: realistic gore, graphic violence, text watermarks, extra limbs, distorted hands, flat lighting, bright cartoon daylight, copyrighted logos or characters",
+      "output_json": {
+        "run_id": "_sample_dry_run",
+        "stage": "thumbnail_creator",
+        "status": "passed",
+        "thumbnail_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/thumbnail.png",
+        "hero_frame_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/hero_frame.png",
+        "hero_frame_timestamp_sec": 14.7,
+        "width": 1080,
+        "height": 1920,
+        "hook_text": "ट्रेन के खाली डिब्बे में",
+        "model_used": "gemini-nano-banana-2.1",
+        "readability_score": 0.495,
+        "readability_passed": true,
+        "estimated_cost_usd": 0.0
+      },
+      "artifacts": [
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/thumbnail.png",
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/hero_frame.png"
+      ],
+      "qa_report": {
+        "run_id": "_sample_dry_run",
+        "stage": "thumbnail_creator",
+        "passed": true,
+        "checks": [
+          {
+            "name": "secret_leak_check",
+            "passed": true,
+            "detail": "No secrets leaked in artifact.",
+            "severity": "blocking"
+          },
+          {
+            "name": "thumbnail_exists",
+            "passed": true,
+            "detail": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/thumbnail.png",
+            "severity": "blocking"
+          },
+          {
+            "name": "thumbnail_readability",
+            "passed": true,
+            "detail": "Readability score 0.495 (min 0.45)",
+            "severity": "warning"
+          },
+          {
+            "name": "hero_frame_fallback",
+            "passed": true,
+            "detail": "Hero frame at 14.70s",
+            "severity": "blocking"
+          }
+        ],
+        "blocking_issues": [],
+        "warnings": [],
+        "checked_at": "2026-12-27T07:55:20.028392+00:00"
+      },
+      "error_message": null,
+      "error_traceback": null,
+      "estimated_cost_usd": 0.0
+    },
+    "video_publisher": {
+      "stage": "video_publisher",
+      "display_name": "YouTube Publisher",
+      "order": 5,
+      "status": "passed",
+      "attempts": 1,
+      "repair_attempts": 0,
+      "started_at": "2026-12-27T07:55:20.037578+00:00",
+      "finished_at": "2026-12-27T07:55:20.045966+00:00",
+      "elapsed_sec": 0.002,
+      "heartbeat_at": "2026-12-27T07:55:20.045564+00:00",
+      "prompt_input": "YouTube Data API v3 upload (DRY_RUN, DRY_RUN=true)",
+      "output_json": {
+        "run_id": "_sample_dry_run",
+        "stage": "video_publisher",
+        "status": "passed",
+        "mode": "DRY_RUN",
+        "dry_run": true,
+        "payload_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/youtube_upload_payload.json",
+        "dedupe_hash": "13e5756a7e0cf7c216390d87ca4289d693a4276dae03dd125763d5eca41c3c8e",
+        "video_id": "DRY_RUN__sample_dry_run",
+        "video_url": null,
+        "privacy_status": "private",
+        "publish_at": null,
+        "contains_synthetic_media": true,
+        "thumbnail_uploaded": false,
+        "thumbnail_fallback_timestamp_sec": 14.7,
+        "warnings": [
+          "Dry run simulated — no YouTube API upload executed."
+        ],
+        "estimated_cost_usd": 0.0
+      },
+      "artifacts": [
+        "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/youtube_upload_payload.json"
+      ],
+      "qa_report": {
+        "run_id": "_sample_dry_run",
+        "stage": "video_publisher",
+        "passed": true,
+        "checks": [
+          {
+            "name": "secret_leak_check",
+            "passed": true,
+            "detail": "No secrets leaked in artifact.",
+            "severity": "blocking"
+          },
+          {
+            "name": "synthetic_media_disclosure",
+            "passed": true,
+            "detail": "status.containsSyntheticMedia=true verified.",
+            "severity": "blocking"
+          },
+          {
+            "name": "upload_payload_saved",
+            "passed": true,
+            "detail": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/youtube_upload_payload.json",
+            "severity": "blocking"
+          }
+        ],
+        "blocking_issues": [],
+        "warnings": [],
+        "checked_at": "2026-12-27T07:55:20.045721+00:00"
+      },
+      "error_message": null,
+      "error_traceback": null,
+      "estimated_cost_usd": 0.0
+    }
+  },
+  "summary_markdown_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/daily_summary.md",
+  "error_reason": null
+}

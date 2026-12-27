@@ -1,0 +1,43 @@
+{
+  "bible_version": "1.0.0",
+  "studio_style": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition.",
+  "negative_prompt": "realistic gore, graphic violence, text watermarks, extra limbs, distorted hands, flat lighting, bright cartoon daylight, copyrighted logos or characters",
+  "active_series": {
+    "series_name": "Rat ka Safar",
+    "total_parts": 3,
+    "completed_parts": 0,
+    "logline": "A midnight sleeper train passenger notices Coach S-7 keeps repeating the same 1:15 AM stop — and his own reflection is moving a second behind him."
+  },
+  "characters": [
+    {
+      "id": "aarav",
+      "name": "Aarav",
+      "role": "protagonist",
+      "appearance": "Mid-20s Indian man, stylized 3D proportions, tousled dark hair, subtle tired eyes, wearing an olive-charcoal utility jacket over a muted grey crewneck, worn leather wristwatch showing 1:15.",
+      "voice_speaker": "narrator_aarav",
+      "default_voice_style": "quiet tense Hindi storytelling, measured suspense pacing, slight breathiness on cliffhangers",
+      "reference_sheet_path": null
+    },
+    {
+      "id": "reflection_entity",
+      "name": "Coach S-7 Reflection",
+      "role": "antagonist_mystery",
+      "appearance": "Mirror double of Aarav seen only inside train windows and dark steel doors, wearing the exact olive-charcoal jacket, unnaturally still posture, faint teal rim-light halo, subtle head tilt.",
+      "voice_speaker": "whisper_echo",
+      "default_voice_style": "low hushed whisper, eerie stillness, slow cadence",
+      "reference_sheet_path": null
+    }
+  ],
+  "environments": [
+    {
+      "id": "coach_s7_midnight",
+      "name": "Sleeper Coach S-7",
+      "description": "Long empty Indian sleeper train corridor at 1:15 AM, flickering cool-teal fluorescent strip lights, scuffed blue berths, rain streaks racing diagonally down the dark windows, swinging brass door latch."
+    },
+    {
+      "id": "abandoned_platform_7",
+      "name": "Foggy Platform 7",
+      "description": "Deserted rural railway platform draped in low amber fog, single buzzing sodium lamp, rusted analog clock stuck at 1:15, distant silhouettes of banyan trees."
+    }
+  ]
+}

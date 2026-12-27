@@ -1,0 +1,111 @@
+{
+  "run_id": "_sample_dry_run",
+  "stage": "video_creator",
+  "status": "passed",
+  "character_sheet_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/character_sheet.png",
+  "clips": [
+    {
+      "scene_id": 1,
+      "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_01.mp4",
+      "duration_sec": 7.0,
+      "width": 1080,
+      "height": 1920,
+      "has_audio": true,
+      "model_used": "gemini-omni-1.2-flash (mock)",
+      "cost_usd": 0.0
+    },
+    {
+      "scene_id": 2,
+      "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_02.mp4",
+      "duration_sec": 7.0,
+      "width": 1080,
+      "height": 1920,
+      "has_audio": true,
+      "model_used": "gemini-omni-1.2-flash (mock)",
+      "cost_usd": 0.0
+    },
+    {
+      "scene_id": 3,
+      "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_03.mp4",
+      "duration_sec": 7.0,
+      "width": 1080,
+      "height": 1920,
+      "has_audio": true,
+      "model_used": "gemini-omni-1.2-flash (mock)",
+      "cost_usd": 0.0
+    },
+    {
+      "scene_id": 4,
+      "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_04.mp4",
+      "duration_sec": 7.0,
+      "width": 1080,
+      "height": 1920,
+      "has_audio": true,
+      "model_used": "gemini-omni-1.2-flash (mock)",
+      "cost_usd": 0.0
+    },
+    {
+      "scene_id": 5,
+      "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_05.mp4",
+      "duration_sec": 7.0,
+      "width": 1080,
+      "height": 1920,
+      "has_audio": true,
+      "model_used": "gemini-omni-1.2-flash (mock)",
+      "cost_usd": 0.0
+    },
+    {
+      "scene_id": 6,
+      "path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/clips/scene_06.mp4",
+      "duration_sec": 7.0,
+      "width": 1080,
+      "height": 1920,
+      "has_audio": true,
+      "model_used": "gemini-omni-1.2-flash (mock)",
+      "cost_usd": 0.0
+    }
+  ],
+  "voiceover_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/media/voiceover.wav",
+  "voiceover_duration_sec": 42.0,
+  "tts_model_used": "gemini-3.8-flash-tts",
+  "video_model_used": "gemini-omni-1.2-flash",
+  "speech_metadata_used": [
+    {
+      "scene_id": 1,
+      "speech_metadata": {
+        "style": "whispered tense suspense, slow pacing"
+      }
+    },
+    {
+      "scene_id": 2,
+      "speech_metadata": {
+        "style": "uneasy realization, quiet pauses"
+      }
+    },
+    {
+      "scene_id": 3,
+      "speech_metadata": {
+        "style": "hushed dread, slow cadence"
+      }
+    },
+    {
+      "scene_id": 4,
+      "speech_metadata": {
+        "style": "tense trembling whisper, measured pace"
+      }
+    },
+    {
+      "scene_id": 5,
+      "speech_metadata": {
+        "style": "low eerie whisper, sharp pause before warning"
+      }
+    },
+    {
+      "scene_id": 6,
+      "speech_metadata": {
+        "style": "ominous cliffhanger tone"
+      }
+    }
+  ],
+  "estimated_cost_usd": 0.0
+}

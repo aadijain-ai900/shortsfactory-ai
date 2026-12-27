@@ -1,0 +1,24 @@
+{
+  "run_id": "_sample_dry_run",
+  "stage": "topic_scout",
+  "status": "passed",
+  "topic_id": "rat-ka-safar-pt1",
+  "title_idea": "ट्रेन के खाली डिब्बे में कौन था?",
+  "hook_angle": "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।",
+  "series_info": {
+    "series_name": "Rat ka Safar",
+    "part": 1,
+    "total_parts": 3
+  },
+  "language": "hi",
+  "niche": "3D stylized animated horror & mystery stories",
+  "keywords": [
+    "shorts",
+    "hindi horror",
+    "3d animation",
+    "mystery",
+    "train story"
+  ],
+  "rationale": "Immediate 0-3s visual curiosity gap with recurring series cliffhanger.",
+  "estimated_cost_usd": 0.0
+}

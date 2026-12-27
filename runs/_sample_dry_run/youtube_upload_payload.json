@@ -1,0 +1,31 @@
+{
+  "run_id": "_sample_dry_run",
+  "mode": "DRY_RUN",
+  "dry_run": true,
+  "video_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/final_short.mp4",
+  "video_sha256": "6dc3e75168bb8d931aa45840a66bed5ebc232ed6e1cef3ad19bed25c6941fa35",
+  "dedupe_hash": "13e5756a7e0cf7c216390d87ca4289d693a4276dae03dd125763d5eca41c3c8e",
+  "thumbnail_path": "/home/antigravity/aadijain-ai900/shortsfactory-ai/runs/_sample_dry_run/thumbnail.png",
+  "hero_frame_fallback_timestamp_sec": 14.7,
+  "chunk_size_bytes": 262144,
+  "body": {
+    "snippet": {
+      "title": "ट्रेन के खाली डिब्बे में कौन था? #Shorts",
+      "description": "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।\n\nसीरीज़: Rat ka Safar (भाग 1/3)\nAI एनिमेशन और सिंथेटिक वॉइसओवर के साथ निर्मित। #Shorts #HindiHorror #Mystery",
+      "tags": [
+        "shorts",
+        "hindi horror",
+        "mystery",
+        "3d animation",
+        "shortsfactory",
+        "train story"
+      ],
+      "categoryId": "24"
+    },
+    "status": {
+      "privacyStatus": "private",
+      "selfDeclaredMadeForKids": false,
+      "containsSyntheticMedia": true
+    }
+  }
+}
