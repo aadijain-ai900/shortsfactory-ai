@@ -26,6 +26,8 @@ class PausedByBossError(RuntimeError):
 
 def is_terminal_error(exc: Exception) -> bool:
     """Return True for errors that MUST NOT be retried blindly."""
+    from pydantic import ValidationError
+
     from src.workers.gemini_client import GeminiFreeTierRateLimitError
 
     return isinstance(
@@ -37,6 +39,7 @@ def is_terminal_error(exc: Exception) -> bool:
             AbortRequestedError,
             PausedByBossError,
             PermissionError,
+            ValidationError,
             ValueError,
         ),
     ) or is_youtube_quota_exceeded_error(exc) or is_http_429_error(exc)

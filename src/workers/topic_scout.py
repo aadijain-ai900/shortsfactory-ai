@@ -60,6 +60,71 @@ def _build_mock_topic(
     )
 
 
+TOPIC_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "topic_id": {"type": "STRING"},
+        "title_idea": {"type": "STRING"},
+        "hook_angle": {"type": "STRING"},
+        "series_info": {
+            "type": "OBJECT",
+            "properties": {
+                "series_name": {"type": "STRING"},
+                "part": {"type": "INTEGER"},
+                "total_parts": {"type": "INTEGER"},
+            },
+            "required": ["series_name", "part", "total_parts"],
+        },
+        "language": {"type": "STRING", "enum": ["hi", "en", "hi-en"]},
+        "niche": {"type": "STRING"},
+        "keywords": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "rationale": {"type": "STRING"},
+    },
+    "required": [
+        "topic_id",
+        "title_idea",
+        "hook_angle",
+        "series_info",
+        "language",
+        "niche",
+        "keywords",
+        "rationale",
+    ],
+}
+
+
+def normalize_topic_payload(
+    raw_json: dict[str, Any],
+    *,
+    run_id: str,
+    series: SeriesInfo,
+    config: ChannelConfig,
+    cost_usd: float,
+) -> dict[str, Any]:
+    data = dict(raw_json)
+    for canonical, aliases in (
+        ("topic_id", ("id", "slug")),
+        ("title_idea", ("title", "topic_title", "headline")),
+        ("hook_angle", ("hook", "opening_hook", "angle")),
+    ):
+        if canonical not in data or data[canonical] in (None, ""):
+            for alias in aliases:
+                if alias in data and data[alias] not in (None, ""):
+                    data[canonical] = data[alias]
+                    break
+    if not data.get("series_info"):
+        data["series_info"] = series.model_dump(mode="json")
+    data.setdefault("language", config.channel.language)
+    data.setdefault("niche", config.channel.niche)
+    data.setdefault("keywords", list(config.channel.default_tags))
+    data.setdefault("rationale", "")
+    data["run_id"] = run_id
+    data["stage"] = "topic_scout"
+    data["status"] = "passed"
+    data["estimated_cost_usd"] = cost_usd
+    return data
+
+
 def run(
     *,
     run_id: str,
@@ -80,8 +145,8 @@ def run(
         f"Active Series: {series.series_name} (Part {series.part} of {series.total_parts})\n"
         f"Series Logline: {bible.active_series.logline}\n"
         f"Do NOT repeat any past titles: {json.dumps(excluded, ensure_ascii=False)}\n"
-        f"Return STRICT JSON matching TopicProposal with run_id='{run_id}', stage='topic_scout', "
-        f"status='passed', topic_id, title_idea, hook_angle, series_info, language, niche, keywords, rationale."
+        f"Return STRICT JSON with these EXACT keys: topic_id, title_idea, hook_angle, "
+        f"series_info (series_name, part, total_parts), language, niche, keywords, rationale."
     )
     if qa_feedback:
         prompt += f"\n\nREPAIR THESE QA ISSUES: {qa_feedback}"
@@ -100,13 +165,25 @@ def run(
         budget.assert_can_afford(est_cost, reason="topic_scout Gemini call", mock=False)
 
     client = GeminiClientWrapper(config)
-    raw_json, cost_usd = client.generate_json(prompt)
+    raw_json, cost_usd = client.generate_json(prompt, response_schema=TOPIC_RESPONSE_SCHEMA)
     if config.is_free_mode:
         cost_usd = 0.0
-    raw_json["run_id"] = run_id
-    raw_json["stage"] = "topic_scout"
-    raw_json["estimated_cost_usd"] = cost_usd
-    proposal = TopicProposal.model_validate(raw_json)
+
+    normalized = normalize_topic_payload(
+        raw_json,
+        run_id=run_id,
+        series=series,
+        config=config,
+        cost_usd=cost_usd,
+    )
+    try:
+        proposal = TopicProposal.model_validate(normalized)
+    except Exception as exc:
+        raw_keys = sorted(str(k) for k in raw_json.keys())[:20] if isinstance(raw_json, dict) else type(raw_json).__name__
+        raise ValueError(
+            f"TopicProposal validation failed after normalization (top_keys={raw_keys}): {exc}"
+        ) from exc
+
     return {
         "artifact": proposal,
         "prompt": prompt,

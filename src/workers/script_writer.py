@@ -172,6 +172,232 @@ def _build_mock_script(
     )
 
 
+SCRIPT_RESPONSE_SCHEMA: dict[str, Any] = {
+    "type": "OBJECT",
+    "properties": {
+        "title": {"type": "STRING"},
+        "series_info": {
+            "type": "OBJECT",
+            "properties": {
+                "series_name": {"type": "STRING"},
+                "part": {"type": "INTEGER"},
+                "total_parts": {"type": "INTEGER"},
+            },
+            "required": ["series_name", "part", "total_parts"],
+        },
+        "language": {"type": "STRING", "enum": ["hi", "en", "hi-en"]},
+        "target_duration_sec": {"type": "INTEGER"},
+        "hook": {"type": "STRING"},
+        "scenes": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "scene_id": {"type": "INTEGER"},
+                    "duration_sec": {"type": "INTEGER"},
+                    "visual_prompt": {"type": "STRING"},
+                    "voiceover_text": {"type": "STRING"},
+                    "voice_style": {"type": "STRING"},
+                    "caption_text": {"type": "STRING"},
+                    "sfx": {"type": "STRING"},
+                },
+                "required": [
+                    "scene_id",
+                    "duration_sec",
+                    "visual_prompt",
+                    "voiceover_text",
+                    "voice_style",
+                    "caption_text",
+                    "sfx",
+                ],
+            },
+        },
+        "youtube_metadata": {
+            "type": "OBJECT",
+            "properties": {
+                "description": {"type": "STRING"},
+                "tags": {"type": "ARRAY", "items": {"type": "STRING"}},
+                "category_id": {"type": "STRING"},
+                "contains_synthetic_media": {"type": "BOOLEAN"},
+            },
+            "required": ["description", "tags", "category_id", "contains_synthetic_media"],
+        },
+    },
+    "required": [
+        "title",
+        "series_info",
+        "language",
+        "target_duration_sec",
+        "hook",
+        "scenes",
+        "youtube_metadata",
+    ],
+}
+
+_TOP_LEVEL_ALIASES: dict[str, tuple[str, ...]] = {
+    "title": ("video_title", "script_title", "headline"),
+    "hook": ("opening_hook", "hook_line", "hook_text"),
+    "series_info": ("series", "series_meta"),
+    "target_duration_sec": ("duration_sec", "total_duration_sec", "target_duration", "duration"),
+    "youtube_metadata": ("metadata", "youtube", "yt_metadata"),
+}
+
+_SCENE_ALIASES: dict[str, tuple[str, ...]] = {
+    "scene_id": ("scene_number", "scene_no", "scene_index", "number", "id", "index"),
+    "duration_sec": (
+        "duration",
+        "duration_seconds",
+        "duration_secs",
+        "length_sec",
+        "length",
+        "time_sec",
+        "seconds",
+    ),
+    "visual_prompt": (
+        "image_prompt",
+        "video_prompt",
+        "prompt",
+        "visual_description",
+        "visual",
+        "visuals",
+        "shot_description",
+        "scene_description",
+        "description",
+    ),
+    "voiceover_text": (
+        "narration",
+        "voiceover",
+        "dialogue",
+        "spoken_text",
+        "audio_text",
+        "voice_over",
+        "voice_over_text",
+        "script",
+        "text",
+    ),
+    "voice_style": ("tone", "style", "delivery", "voice_direction", "emotion", "pacing"),
+    "caption_text": (
+        "caption",
+        "subtitle",
+        "on_screen_text",
+        "overlay_text",
+        "captions",
+        "subtitles",
+        "screen_text",
+    ),
+    "sfx": ("sound_effects", "sound_effect", "audio_cue", "audio_cues", "bgm_sfx", "sound"),
+}
+
+
+def _apply_aliases(target: dict[str, Any], alias_map: dict[str, tuple[str, ...]]) -> dict[str, Any]:
+    out = dict(target)
+    for canonical, aliases in alias_map.items():
+        if canonical in out and out[canonical] not in (None, ""):
+            continue
+        for alias in aliases:
+            if alias in out and out[alias] not in (None, ""):
+                out[canonical] = out[alias]
+                break
+    return out
+
+
+def _coerce_int(value: Any) -> Any:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(round(value))
+    if isinstance(value, str):
+        cleaned = value.strip().lower().rstrip("s").strip()
+        try:
+            return int(round(float(cleaned)))
+        except ValueError:
+            return value
+    return value
+
+
+def _summarize_raw_keys(raw_json: Any) -> str:
+    if not isinstance(raw_json, dict):
+        return f"raw_type={type(raw_json).__name__}"
+    top_keys = sorted(str(k) for k in raw_json.keys())[:20]
+    scenes = raw_json.get("scenes")
+    scene_keys_preview: list[str] = []
+    if isinstance(scenes, list):
+        for idx, sc in enumerate(scenes[:6]):
+            if isinstance(sc, dict):
+                scene_keys_preview.append(f"{idx}:{sorted(str(k) for k in sc.keys())[:12]}")
+            else:
+                scene_keys_preview.append(f"{idx}:{type(sc).__name__}")
+    return f"top_keys={top_keys}; scene_keys=[{', '.join(scene_keys_preview)}]"
+
+
+def normalize_script_payload(
+    raw_json: dict[str, Any],
+    *,
+    run_id: str,
+    topic: TopicProposal,
+    config: ChannelConfig,
+    cost_usd: float,
+) -> dict[str, Any]:
+    """Normalize minor LLM key drift onto canonical ScriptArtifact fields before validation."""
+    data = _apply_aliases(raw_json, _TOP_LEVEL_ALIASES)
+
+    if not data.get("series_info"):
+        data["series_info"] = topic.series_info.model_dump(mode="json")
+    if not data.get("language"):
+        data["language"] = config.channel.language
+    if data.get("target_duration_sec") in (None, ""):
+        data["target_duration_sec"] = config.channel.target_duration_sec
+    else:
+        data["target_duration_sec"] = _coerce_int(data["target_duration_sec"])
+
+    yt_meta = data.get("youtube_metadata")
+    if not isinstance(yt_meta, dict):
+        yt_meta = {
+            "description": f"{data.get('hook') or topic.hook_angle} #Shorts",
+            "tags": list(config.channel.default_tags),
+            "category_id": config.channel.category_id,
+            "contains_synthetic_media": config.youtube.contains_synthetic_media,
+        }
+    else:
+        yt_meta = dict(yt_meta)
+        yt_meta.setdefault("description", f"{data.get('hook') or topic.hook_angle} #Shorts")
+        yt_meta.setdefault("tags", list(config.channel.default_tags))
+        yt_meta.setdefault("category_id", config.channel.category_id)
+        yt_meta.setdefault("contains_synthetic_media", config.youtube.contains_synthetic_media)
+    data["youtube_metadata"] = yt_meta
+
+    raw_scenes = data.get("scenes")
+    if isinstance(raw_scenes, list):
+        norm_scenes: list[Any] = []
+        for idx, scene in enumerate(raw_scenes, start=1):
+            if not isinstance(scene, dict):
+                norm_scenes.append(scene)
+                continue
+            sc = _apply_aliases(scene, _SCENE_ALIASES)
+            if sc.get("scene_id") in (None, ""):
+                sc["scene_id"] = idx
+            else:
+                sc["scene_id"] = _coerce_int(sc["scene_id"])
+            if sc.get("duration_sec") not in (None, ""):
+                sc["duration_sec"] = _coerce_int(sc["duration_sec"])
+            if isinstance(sc.get("caption_text"), list):
+                sc["caption_text"] = " ".join(str(x) for x in sc["caption_text"]).strip()
+            if isinstance(sc.get("sfx"), list):
+                sc["sfx"] = ", ".join(str(x) for x in sc["sfx"]).strip()
+            if not sc.get("voice_style"):
+                sc["voice_style"] = "quiet tense suspense, measured pacing"
+            norm_scenes.append(sc)
+        data["scenes"] = norm_scenes
+
+    data["run_id"] = run_id
+    data["stage"] = "script_writer"
+    data["status"] = "passed"
+    data["estimated_cost_usd"] = cost_usd
+    return data
+
+
 def run(
     *,
     run_id: str,
@@ -193,11 +419,16 @@ def run(
         f"Visual style bible: {bible.studio_style}\n"
         f"Characters: {json.dumps([c.model_dump() for c in bible.characters], ensure_ascii=False)}\n"
         f"Rules:\n"
-        f"- Each scene duration_sec MUST be 3..15.\n"
+        f"- Return STRICT JSON matching the required schema with these EXACT field names:\n"
+        f"  Top-level keys: title, series_info (series_name, part, total_parts), language, "
+        f"target_duration_sec, hook, scenes, youtube_metadata (description, tags, category_id, contains_synthetic_media).\n"
+        f"  Each object inside 'scenes' MUST use these EXACT keys: scene_id (int 1..N), duration_sec (int 3..15), "
+        f"visual_prompt (string), voiceover_text (string), voice_style (string), caption_text (string), sfx (string).\n"
+        f"- Do NOT rename keys (never use scene_number, duration, narration, dialogue, image_prompt, or subtitle).\n"
+        f"- Each scene duration_sec MUST be 3..15 and total should stay within {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s.\n"
         f"- Keep voice_style SEPARATE from voiceover_text (never put stage directions inside voiceover_text).\n"
         f"- Include #Shorts in title or description.\n"
-        f"- Set youtube_metadata.contains_synthetic_media = true.\n"
-        f"Return STRICT JSON matching ScriptArtifact."
+        f"- Set youtube_metadata.contains_synthetic_media = true."
     )
     if qa_feedback:
         prompt += f"\n\nREPAIR THESE QA ISSUES: {qa_feedback}"
@@ -216,13 +447,25 @@ def run(
         budget.assert_can_afford(est_cost, reason="script_writer Gemini call", mock=False)
 
     client = GeminiClientWrapper(config)
-    raw_json, cost_usd = client.generate_json(prompt)
+    raw_json, cost_usd = client.generate_json(prompt, response_schema=SCRIPT_RESPONSE_SCHEMA)
     if config.is_free_mode:
         cost_usd = 0.0
-    raw_json["run_id"] = run_id
-    raw_json["stage"] = "script_writer"
-    raw_json["estimated_cost_usd"] = cost_usd
-    script = ScriptArtifact.model_validate(raw_json)
+
+    normalized = normalize_script_payload(
+        raw_json,
+        run_id=run_id,
+        topic=topic,
+        config=config,
+        cost_usd=cost_usd,
+    )
+    try:
+        script = ScriptArtifact.model_validate(normalized)
+    except Exception as exc:
+        raise ValueError(
+            f"ScriptArtifact validation failed after alias normalization "
+            f"({_summarize_raw_keys(raw_json)}): {exc}"
+        ) from exc
+
     return {
         "artifact": script,
         "prompt": prompt,

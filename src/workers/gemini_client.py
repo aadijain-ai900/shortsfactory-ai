@@ -74,17 +74,24 @@ class GeminiClientWrapper:
         from google.genai import types
 
         key = self._require_key()
+        # Disable hidden SDK retries (default 5 attempts, up to 60s delay each) so our
+        # explicit bounded retry/backoff policy owns timing and fails fast on 429/schema errors.
+        http_opts_kwargs: dict[str, Any] = {
+            "timeout": 60_000,
+            "retry_options": types.HttpRetryOptions(attempts=1),
+        }
         if api_version:
-            return genai.Client(
-                api_key=key,
-                http_options=types.HttpOptions(api_version=api_version),
-            )
-        return genai.Client(api_key=key)
+            http_opts_kwargs["api_version"] = api_version
+        return genai.Client(
+            api_key=key,
+            http_options=types.HttpOptions(**http_opts_kwargs),
+        )
 
     def generate_json(
         self,
         prompt: str,
         *,
+        response_schema: dict[str, Any] | type | None = None,
         client_override: Any | None = None,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> tuple[dict[str, Any], float]:
@@ -103,16 +110,21 @@ class GeminiClientWrapper:
         max_429_retries = max(self.config.retries.free_tier_429_max_attempts, 1)
         base_delay = float(self.config.retries.free_tier_429_base_delay_sec)
 
+        cfg_kwargs: dict[str, Any] = {
+            "response_mime_type": "application/json",
+            "temperature": 0.6,
+        }
+        if response_schema is not None:
+            cfg_kwargs["response_schema"] = response_schema
+        gen_config = types.GenerateContentConfig(**cfg_kwargs)
+
         response = None
         for attempt in range(1, max_429_retries + 1):
             try:
                 response = client.models.generate_content(
                     model=self.config.models.text_model,
                     contents=prompt,
-                    config=types.GenerateContentConfig(
-                        response_mime_type="application/json",
-                        temperature=0.6,
-                    ),
+                    config=gen_config,
                 )
                 break
             except Exception as exc:
