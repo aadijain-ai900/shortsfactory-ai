@@ -1,4 +1,12 @@
-"""Free stock visuals fetcher: Pixabay API (primary) -> Pexels API (optional fallback)."""
+"""Free stock visuals fetcher:
+1. Unsplash API (primary, UNSPLASH_ACCESS_KEY, Authorization: Client-ID <key>)
+   - Follows Unsplash API guidelines: pings links.download_location and returns
+     photographer attribution ("Photo by <name> on Unsplash").
+2. Pixabay API (optional secondary, PIXABAY_API_KEY)
+3. Pexels API (optional secondary, PEXELS_API_KEY)
+4. Local royalty-free files in assets/backgrounds/ (photos or clips)
+Returns None if nothing is configured/found so Stage 2 falls back to procedural FFmpeg.
+"""
 
 from __future__ import annotations
 
@@ -9,10 +17,14 @@ from typing import Any
 
 import httpx
 
+UNSPLASH_SEARCH_URL = "https://api.unsplash.com/search/photos"
 PIXABAY_VIDEO_URL = "https://pixabay.com/api/videos/"
 PIXABAY_IMAGE_URL = "https://pixabay.com/api/"
 PEXELS_VIDEO_URL = "https://api.pexels.com/videos/search"
 PEXELS_IMAGE_URL = "https://api.pexels.com/v1/search"
+
+LOCAL_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv"}
+LOCAL_IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 
 
 def build_stock_query(scene_prompt: str, fallback_query: str = "dark foggy night") -> str:
@@ -36,7 +48,6 @@ def build_stock_query(scene_prompt: str, fallback_query: str = "dark foggy night
             break
     if not picked:
         return fallback_query
-    # Ensure moody atmosphere keyword helps stock matching
     mood_words = {"dark", "night", "fog", "foggy", "shadow", "rain", "eerie", "horror", "mist", "empty"}
     if not any(w in mood_words for w in picked):
         picked.insert(0, "dark")
@@ -51,6 +62,70 @@ def _download_file(client: httpx.Client, url: str, dest: Path) -> Path:
             for chunk in resp.iter_bytes(chunk_size=65536):
                 fh.write(chunk)
     return dest
+
+
+def _try_unsplash(
+    client: httpx.Client,
+    access_key: str,
+    query: str,
+    dest_dir: Path,
+    scene_id: int,
+) -> dict[str, Any] | None:
+    headers = {
+        "Authorization": f"Client-ID {access_key}",
+        "Accept-Version": "v1",
+    }
+    resp = client.get(
+        UNSPLASH_SEARCH_URL,
+        headers=headers,
+        params={
+            "query": query,
+            "orientation": "portrait",
+            "per_page": 8,
+            "content_filter": "high",
+        },
+        timeout=20.0,
+    )
+    if resp.status_code != 200:
+        return None
+
+    results = (resp.json() or {}).get("results") or []
+    for photo in results:
+        urls = photo.get("urls") or {}
+        img_url = urls.get("regular") or urls.get("full") or urls.get("small")
+        if not img_url:
+            continue
+
+        # Trigger links.download_location per Unsplash API guidelines
+        download_tracked = False
+        download_loc = (photo.get("links") or {}).get("download_location")
+        if download_loc:
+            try:
+                dl_resp = client.get(str(download_loc), headers=headers, timeout=15.0)
+                download_tracked = dl_resp.status_code == 200
+            except Exception:
+                download_tracked = False
+
+        dest = dest_dir / f"stock_scene_{scene_id:02d}.jpg"
+        _download_file(client, str(img_url), dest)
+
+        user = photo.get("user") or {}
+        photographer = str(user.get("name") or user.get("username") or "Unknown Photographer").strip()
+        profile_link = str(((user.get("links") or {}).get("html")) or "https://unsplash.com").strip()
+        attribution = f"Photo by {photographer} on Unsplash ({profile_link})"
+        return {
+            "provider": "unsplash",
+            "media_type": "image",
+            "path": str(dest),
+            "width": int(photo.get("width", 0)),
+            "height": int(photo.get("height", 0)),
+            "query": query,
+            "source_id": str(photo.get("id", "")),
+            "photographer": photographer,
+            "attribution": attribution,
+            "download_location_triggered": download_tracked,
+        }
+    return None
 
 
 def _pick_pixabay_video_url(hit: dict[str, Any]) -> tuple[str | None, int, int]:
@@ -69,7 +144,6 @@ def _try_pixabay(
     dest_dir: Path,
     scene_id: int,
 ) -> dict[str, Any] | None:
-    # 1. Try video endpoint first
     resp = client.get(
         PIXABAY_VIDEO_URL,
         params={
@@ -82,7 +156,6 @@ def _try_pixabay(
     )
     if resp.status_code == 200:
         hits = (resp.json() or {}).get("hits") or []
-        # Prefer portrait hits when available, otherwise largest resolution
         hits_sorted = sorted(
             hits,
             key=lambda h: (
@@ -104,9 +177,9 @@ def _try_pixabay(
                     "height": h,
                     "query": query,
                     "source_id": str(hit.get("id", "")),
+                    "attribution": None,
                 }
 
-    # 2. Fallback to Pixabay photo endpoint
     resp_img = client.get(
         PIXABAY_IMAGE_URL,
         params={
@@ -133,6 +206,7 @@ def _try_pixabay(
                     "height": int(hit.get("imageHeight", 0)),
                     "query": query,
                     "source_id": str(hit.get("id", "")),
+                    "attribution": None,
                 }
     return None
 
@@ -145,7 +219,6 @@ def _try_pexels(
     scene_id: int,
 ) -> dict[str, Any] | None:
     headers = {"Authorization": api_key}
-    # 1. Try Pexels portrait video search
     resp = client.get(
         PEXELS_VIDEO_URL,
         headers=headers,
@@ -170,9 +243,9 @@ def _try_pexels(
                     "height": int(chosen.get("height", 0)),
                     "query": query,
                     "source_id": str(vid.get("id", "")),
+                    "attribution": None,
                 }
 
-    # 2. Fallback to Pexels portrait photo search
     resp_img = client.get(
         PEXELS_IMAGE_URL,
         headers=headers,
@@ -195,8 +268,33 @@ def _try_pexels(
                     "height": int(photo.get("height", 0)),
                     "query": query,
                     "source_id": str(photo.get("id", "")),
+                    "attribution": None,
                 }
     return None
+
+
+def pick_local_background(local_dir: Path | None, scene_id: int) -> dict[str, Any] | None:
+    """Select a local royalty-free image/video from assets/backgrounds/ if present."""
+    if local_dir is None or not local_dir.exists() or not local_dir.is_dir():
+        return None
+    candidates = sorted(
+        p for p in local_dir.iterdir()
+        if p.is_file() and p.suffix.lower() in (LOCAL_VIDEO_EXTS | LOCAL_IMAGE_EXTS)
+    )
+    if not candidates:
+        return None
+    chosen = candidates[(scene_id - 1) % len(candidates)]
+    media_type = "video" if chosen.suffix.lower() in LOCAL_VIDEO_EXTS else "image"
+    return {
+        "provider": "local",
+        "media_type": media_type,
+        "path": str(chosen),
+        "width": 0,
+        "height": 0,
+        "query": "local_backgrounds",
+        "source_id": chosen.name,
+        "attribution": None,
+    }
 
 
 def fetch_free_stock_asset(
@@ -204,22 +302,29 @@ def fetch_free_stock_asset(
     query: str,
     dest_dir: Path,
     scene_id: int,
+    unsplash_access_key: str | None = None,
     pixabay_api_key: str | None = None,
     pexels_api_key: str | None = None,
+    local_backgrounds_dir: Path | None = None,
     client_override: httpx.Client | None = None,
 ) -> dict[str, Any] | None:
-    """Fetch a free stock video or photo (Pixabay primary -> Pexels optional fallback).
+    """Fetch a free visual asset in priority order:
+    Unsplash -> Pixabay -> Pexels -> local assets/backgrounds/.
 
-    Returns normalized dict or None if no API keys are configured or no matches are found.
-    Never raises on empty results or missing keys so caller can fall back to procedural FFmpeg.
+    Returns normalized dict or None so Stage 2 falls back to procedural FFmpeg clips.
     """
+    un_key = (os.environ.get("UNSPLASH_ACCESS_KEY", "") if unsplash_access_key is None else unsplash_access_key).strip()
     pb_key = (os.environ.get("PIXABAY_API_KEY", "") if pixabay_api_key is None else pixabay_api_key).strip()
     px_key = (os.environ.get("PEXELS_API_KEY", "") if pexels_api_key is None else pexels_api_key).strip()
 
-    if not pb_key and not px_key:
-        return None
-
-    def _run(client: httpx.Client) -> dict[str, Any] | None:
+    def _try_remote(client: httpx.Client) -> dict[str, Any] | None:
+        if un_key:
+            try:
+                hit = _try_unsplash(client, un_key, query, dest_dir, scene_id)
+                if hit:
+                    return hit
+            except Exception:
+                pass
         if pb_key:
             try:
                 hit = _try_pixabay(client, pb_key, query, dest_dir, scene_id)
@@ -236,7 +341,13 @@ def fetch_free_stock_asset(
                 pass
         return None
 
-    if client_override is not None:
-        return _run(client_override)
-    with httpx.Client(timeout=20.0) as client:
-        return _run(client)
+    if un_key or pb_key or px_key:
+        if client_override is not None:
+            hit = _try_remote(client_override)
+        else:
+            with httpx.Client(timeout=20.0) as client:
+                hit = _try_remote(client)
+        if hit:
+            return hit
+
+    return pick_local_background(local_backgrounds_dir, scene_id)

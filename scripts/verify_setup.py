@@ -139,11 +139,13 @@ def main() -> int:
     # 7. Environment variables presence (NEVER prints values)
     presence = env_presence_summary()
     gemini_set = presence["GEMINI_API_KEY"]
+    unsplash_set = presence["UNSPLASH_ACCESS_KEY"]
     pixabay_set = presence["PIXABAY_API_KEY"]
     pexels_set = presence["PEXELS_API_KEY"]
     yt_set = has_youtube_oauth_env()
     _line("OK" if gemini_set else "WARN", "Env: GEMINI_API_KEY", "set" if gemini_set else "not set (optional for --mock; free-tier AI Studio key for live scripts)")
-    _line("OK" if pixabay_set else "WARN", "Env: PIXABAY_API_KEY", "set" if pixabay_set else "not set (optional — procedural FFmpeg horror clips used as fallback)")
+    _line("OK" if unsplash_set else "WARN", "Env: UNSPLASH_ACCESS_KEY", "set" if unsplash_set else "not set (optional — falls back to Pixabay/Pexels/assets/backgrounds/FFmpeg)")
+    _line("OK" if pixabay_set else "WARN", "Env: PIXABAY_API_KEY", "set" if pixabay_set else "not set (optional secondary stock fallback)")
     _line("OK" if pexels_set else "WARN", "Env: PEXELS_API_KEY", "set" if pexels_set else "not set (optional secondary stock fallback)")
     _line("OK" if yt_set else "WARN", "Env: YouTube OAuth", "set" if yt_set else "not set (fine for --mock; run scripts/setup_youtube_oauth.py for --live)")
     if strict_secrets and not (gemini_set and yt_set):

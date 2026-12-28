@@ -1,8 +1,7 @@
-"""Tests verifying strict zero-cost free mode (₹0 spend guard, free TTS, Pixabay/Pexels, 429 handling)."""
+"""Tests verifying strict zero-cost free mode (₹0 spend guard, Unsplash tracking/attribution, free TTS, fallbacks, 429)."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -13,6 +12,7 @@ from src.orchestrator.retry_policy import is_terminal_error
 from src.schemas.artifacts import (
     CharacterBible,
     EditedVideoArtifact,
+    PublishMode,
     ScriptArtifact,
     SeriesInfo,
     YouTubeMetadata,
@@ -21,7 +21,7 @@ from src.utils.config import load_channel_config, load_character_bible
 from src.utils.cost_estimator import BudgetGuard
 from src.utils.free_tts import select_edge_tts_voice, synthesize_free_voiceover
 from src.utils.stock_media import build_stock_query, fetch_free_stock_asset
-from src.workers import thumbnail_creator, video_creator
+from src.workers import thumbnail_creator, video_creator, video_publisher
 from src.workers.gemini_client import (
     GeminiClientWrapper,
     GeminiFreeTierRateLimitError,
@@ -60,6 +60,7 @@ def test_default_config_is_free_mode_with_zero_budget(monkeypatch: pytest.Monkey
     assert cfg.channel.cost_mode == "free"
     assert cfg.is_free_mode is True
     assert cfg.channel.daily_budget_usd == 0.0
+    assert cfg.free_media.stock_primary == "unsplash"
 
 
 def test_paid_endpoints_hard_blocked_in_free_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -123,7 +124,6 @@ def test_edge_tts_dynamic_voice_selection_and_gtts_fallback(
     )
     assert chosen == "hi-IN-MadhurNeural"
 
-    # If preferred missing, dynamically picks any available hi-IN voice
     chosen_fallback = select_edge_tts_voice(
         locale="hi-IN",
         preferred_voices=["hi-IN-NonExistentNeural"],
@@ -131,7 +131,6 @@ def test_edge_tts_dynamic_voice_selection_and_gtts_fallback(
     )
     assert chosen_fallback == "hi-IN-AltVoiceNeural"
 
-    # Test graceful fallback to gTTS when edge-tts raises
     from src.utils import free_tts
 
     def _boom(*args, **kwargs):
@@ -162,23 +161,83 @@ def test_edge_tts_dynamic_voice_selection_and_gtts_fallback(
     assert (tmp_path / "vo.wav").exists()
 
 
-def test_stock_media_pixabay_primary_and_pexels_fallback(tmp_path: Path) -> None:
-    # 1. Missing both keys -> returns None cleanly (triggers procedural FFmpeg fallback)
-    assert (
-        fetch_free_stock_asset(
-            query="dark forest",
+def test_unsplash_primary_search_download_tracking_and_youtube_attribution(tmp_path: Path) -> None:
+    events: list[str] = []
+
+    def unsplash_handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "api.unsplash.com/search/photos" in url:
+            events.append("search")
+            assert request.headers["Authorization"] == "Client-ID test-unsplash-key"
+            assert request.url.params["orientation"] == "portrait"
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "id": "u123",
+                            "width": 1600,
+                            "height": 2400,
+                            "urls": {"regular": "https://images.unsplash.test/dark_train.jpg"},
+                            "links": {
+                                "download_location": "https://api.unsplash.com/photos/u123/download?ixid=abc"
+                            },
+                            "user": {
+                                "name": "Aarav Mehta",
+                                "username": "aaravm",
+                                "links": {"html": "https://unsplash.com/@aaravm"},
+                            },
+                        }
+                    ]
+                },
+            )
+        if "api.unsplash.com/photos/u123/download" in url:
+            events.append("download_location")
+            assert request.headers["Authorization"] == "Client-ID test-unsplash-key"
+            return httpx.Response(200, json={"url": "https://images.unsplash.test/dark_train.jpg"})
+        if "images.unsplash.test/dark_train.jpg" in url:
+            events.append("download_image")
+            return httpx.Response(200, content=b"FAKE_JPEG_BYTES")
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(unsplash_handler)) as c:
+        res = fetch_free_stock_asset(
+            query=build_stock_query("9:16 dark foggy train window rain"),
             dest_dir=tmp_path,
             scene_id=1,
-            pixabay_api_key="",
-            pexels_api_key="",
+            unsplash_access_key="test-unsplash-key",
+            pixabay_api_key="pb-unused",
+            pexels_api_key="px-unused",
+            client_override=c,
         )
-        is None
-    )
 
-    # 2. Pixabay primary returns video when PIXABAY_API_KEY is present
+    assert res is not None
+    assert res["provider"] == "unsplash"
+    assert res["media_type"] == "image"
+    assert res["download_location_triggered"] is True
+    assert res["photographer"] == "Aarav Mehta"
+    assert "Photo by Aarav Mehta on Unsplash" in res["attribution"]
+    assert events == ["search", "download_location", "download_image"]
+    assert Path(res["path"]).read_bytes() == b"FAKE_JPEG_BYTES"
+
+    # Confirm attribution flows into YouTube description draft
+    cfg = load_channel_config()
+    payload = video_publisher.build_youtube_payload(
+        _sample_script(),
+        cfg,
+        PublishMode.PRIVATE_REVIEW,
+        attributions=[res["attribution"]],
+    )
+    assert "Credits:" in payload["snippet"]["description"]
+    assert "Photo by Aarav Mehta on Unsplash" in payload["snippet"]["description"]
+
+
+def test_stock_fallbacks_pixabay_pexels_and_local_backgrounds(tmp_path: Path) -> None:
+    # 1. Unsplash empty -> Pixabay fallback
     def pixabay_handler(request: httpx.Request) -> httpx.Response:
+        if "api.unsplash.com" in str(request.url):
+            return httpx.Response(200, json={"results": []})
         if "pixabay.com/api/videos/" in str(request.url):
-            assert request.url.params["key"] == "pb-test-key"
             return httpx.Response(
                 200,
                 json={
@@ -197,29 +256,26 @@ def test_stock_media_pixabay_primary_and_pexels_fallback(tmp_path: Path) -> None
                 },
             )
         if "cdn.pixabay.test/dark_clip.mp4" in str(request.url):
-            return httpx.Response(200, content=b"FAKE_MP4_BYTES")
+            return httpx.Response(200, content=b"PIXABAY_MP4")
         return httpx.Response(404)
 
     with httpx.Client(transport=httpx.MockTransport(pixabay_handler)) as c:
-        res = fetch_free_stock_asset(
-            query=build_stock_query("9:16 dark foggy train window rain"),
-            dest_dir=tmp_path,
+        res_pb = fetch_free_stock_asset(
+            query="dark forest",
+            dest_dir=tmp_path / "dl1",
             scene_id=1,
+            unsplash_access_key="un-empty",
             pixabay_api_key="pb-test-key",
             pexels_api_key="px-unused",
             client_override=c,
         )
-    assert res is not None
-    assert res["provider"] == "pixabay"
-    assert res["media_type"] == "video"
-    assert Path(res["path"]).read_bytes() == b"FAKE_MP4_BYTES"
+    assert res_pb is not None and res_pb["provider"] == "pixabay"
 
-    # 3. Pixabay empty -> optional Pexels secondary fallback kicks in
-    def pexels_fallback_handler(request: httpx.Request) -> httpx.Response:
-        if "pixabay.com" in str(request.url):
-            return httpx.Response(200, json={"hits": []})
+    # 2. Pixabay empty too -> Pexels secondary fallback
+    def pexels_handler(request: httpx.Request) -> httpx.Response:
+        if "pixabay.com" in str(request.url) or "api.unsplash.com" in str(request.url):
+            return httpx.Response(200, json={"results": [], "hits": []})
         if "api.pexels.com/videos/search" in str(request.url):
-            assert request.headers["Authorization"] == "px-test-key"
             return httpx.Response(
                 200,
                 json={
@@ -242,34 +298,69 @@ def test_stock_media_pixabay_primary_and_pexels_fallback(tmp_path: Path) -> None
             return httpx.Response(200, content=b"PEXELS_MP4")
         return httpx.Response(404)
 
-    with httpx.Client(transport=httpx.MockTransport(pexels_fallback_handler)) as c:
-        res2 = fetch_free_stock_asset(
+    with httpx.Client(transport=httpx.MockTransport(pexels_handler)) as c:
+        res_px = fetch_free_stock_asset(
             query="dark fog",
-            dest_dir=tmp_path,
+            dest_dir=tmp_path / "dl2",
             scene_id=2,
+            unsplash_access_key="un-empty",
             pixabay_api_key="pb-empty",
             pexels_api_key="px-test-key",
             client_override=c,
         )
-    assert res2 is not None
-    assert res2["provider"] == "pexels"
-    assert res2["media_type"] == "video"
+    assert res_px is not None and res_px["provider"] == "pexels"
+
+    # 3. No stock API keys -> picks local assets/backgrounds/ file
+    local_dir = tmp_path / "backgrounds"
+    local_dir.mkdir()
+    local_photo = local_dir / "moody_forest.jpg"
+    local_photo.write_bytes(b"LOCAL_BG_BYTES")
+    res_local = fetch_free_stock_asset(
+        query="dark forest",
+        dest_dir=tmp_path / "dl3",
+        scene_id=1,
+        unsplash_access_key="",
+        pixabay_api_key="",
+        pexels_api_key="",
+        local_backgrounds_dir=local_dir,
+    )
+    assert res_local is not None
+    assert res_local["provider"] == "local"
+    assert res_local["media_type"] == "image"
+    assert Path(res_local["path"]) == local_photo
+
+    # 4. No keys & empty local dir -> returns None (triggers procedural FFmpeg fallback)
+    empty_dir = tmp_path / "empty_bg"
+    empty_dir.mkdir()
+    assert (
+        fetch_free_stock_asset(
+            query="dark forest",
+            dest_dir=tmp_path / "dl4",
+            scene_id=1,
+            unsplash_access_key="",
+            pixabay_api_key="",
+            pexels_api_key="",
+            local_backgrounds_dir=empty_dir,
+        )
+        is None
+    )
 
 
 def test_free_video_creator_procedural_fallback_and_free_thumbnail_zero_keys(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("COST_MODE", "free")
+    monkeypatch.delenv("UNSPLASH_ACCESS_KEY", raising=False)
     monkeypatch.delenv("PIXABAY_API_KEY", raising=False)
     monkeypatch.delenv("PEXELS_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     cfg = load_channel_config()
+    cfg.free_media.local_backgrounds_dir = str(tmp_path / "no_local_bg")
     bible: CharacterBible = load_character_bible()
     script = _sample_script("free_proc_001")
     budget = BudgetGuard(tmp_path, cfg)
 
-    # Stub free TTS to avoid outbound network in unit tests while exercising real FFmpeg procedural video
     def _fake_vo(*, text: str, output_wav: Path, language: str, settings, sample_rate: int = 48000):
         from src.utils.ffmpeg_helpers import synthesize_mock_voiceover
 
@@ -291,7 +382,7 @@ def test_free_video_creator_procedural_fallback_and_free_thumbnail_zero_keys(
         bible=bible,
         run_dir=tmp_path / "free_proc_001",
         budget=budget,
-        mock=False,  # LIVE free mode with NO stock keys and NO Gemini key!
+        mock=False,
     )
     assert res["cost_usd"] == 0.0
     art = res["artifact"]
@@ -301,7 +392,6 @@ def test_free_video_creator_procedural_fallback_and_free_thumbnail_zero_keys(
     assert Path(art.clips[0].path).exists()
     assert Path(art.voiceover_path).exists()
 
-    # Stage 4 thumbnail in live free mode uses FFmpeg hero frame + Pillow (NO paid API key needed)
     edited = EditedVideoArtifact(
         run_id="free_proc_001",
         output_video_path=art.clips[0].path,

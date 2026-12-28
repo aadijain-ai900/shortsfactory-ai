@@ -576,6 +576,7 @@ class ManagerOrchestrator:
                 qa_feedback=qa_feedback,
             )
         if stage == "video_publisher":
+            vc_art: VideoAndAudioArtifact | None = context.get("video_creator")
             return video_publisher.run(
                 run_id=state.run_id,
                 script=context["script_writer"],
@@ -587,6 +588,7 @@ class ManagerOrchestrator:
                 quota=self.quota,
                 uploads=self.uploads,
                 scheduled_publish_at=state.scheduled_publish_at,
+                attributions=vc_art.attributions if vc_art else [],
                 mock=mock,
             )
         raise ValueError(f"Unsupported stage: {stage}")

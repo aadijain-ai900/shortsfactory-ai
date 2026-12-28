@@ -21,6 +21,7 @@ SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
 
 SECRET_ENV_VARS = (
     "GEMINI_API_KEY",
+    "UNSPLASH_ACCESS_KEY",
     "PIXABAY_API_KEY",
     "PEXELS_API_KEY",
     "YOUTUBE_CLIENT_SECRETS_JSON",

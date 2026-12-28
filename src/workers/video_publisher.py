@@ -49,8 +49,14 @@ def build_youtube_payload(
     config: ChannelConfig,
     publish_mode: PublishMode,
     scheduled_publish_at: str | None = None,
+    attributions: list[str] | None = None,
 ) -> dict[str, Any]:
     title, description = _ensure_shorts_tag(script.title, script.youtube_metadata.description)
+    clean_attrs = [a.strip() for a in (attributions or []) if a and a.strip()]
+    if clean_attrs:
+        credits_block = "Credits:\n" + "\n".join(dict.fromkeys(clean_attrs))
+        if credits_block not in description:
+            description = f"{description.rstrip()}\n\n{credits_block}"
     privacy_status, publish_at = _resolve_privacy(publish_mode, scheduled_publish_at)
     status_block: dict[str, Any] = {
         "privacyStatus": privacy_status,
@@ -130,10 +136,17 @@ def run(
     quota: QuotaTracker,
     uploads: UploadRegistry,
     scheduled_publish_at: str | None = None,
+    attributions: list[str] | None = None,
     mock: bool = True,
     youtube_client_override: Any | None = None,
 ) -> dict[str, Any]:
-    payload = build_youtube_payload(script, config, publish_mode, scheduled_publish_at)
+    payload = build_youtube_payload(
+        script,
+        config,
+        publish_mode,
+        scheduled_publish_at,
+        attributions=attributions,
+    )
     title = payload["snippet"]["title"]
     dedupe_hash = compute_dedupe_hash(edited_video.video_sha256, title)
 
@@ -156,6 +169,7 @@ def run(
         "thumbnail_path": thumbnail.thumbnail_path,
         "hero_frame_fallback_timestamp_sec": thumbnail.hero_frame_timestamp_sec,
         "chunk_size_bytes": config.youtube.resumable_chunk_size_bytes,
+        "attributions": list(dict.fromkeys(attributions or [])),
         "body": payload,
     }
     payload_path.write_text(

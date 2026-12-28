@@ -8,10 +8,10 @@ By default, `config/channel.yaml` runs in **`cost_mode: "free"`** with **`daily_
 - **Hard zero-spend guard:** API calls to `gemini-omni-*`, `gemini-nano-banana-*`, `gemini-3.8-flash-tts*`, and other paid/billed models are **hard-blocked in code**.
 - **Script & Topic (Stages 0–1):** Configurable free-tier Gemini Flash text model (`gemini-3.8-flash`) via Google AI Studio (`GEMINI_API_KEY`). HTTP `429` free-tier rate limits retry briefly with backoff then halt cleanly — never falling back to a paid endpoint.
 - **Voiceover (Stage 2 TTS):** Free `edge-tts` with dynamic `hi-IN` voice selection (zero API key) and graceful `gTTS` fallback.
-- **Visuals (Stage 2):** Free **Pixabay API** (`PIXABAY_API_KEY`) as primary stock video/image source, optional **Pexels API** (`PEXELS_API_KEY`) as secondary fallback, and automatic **procedural dark atmospheric FFmpeg** vertical clips if neither key is set or a query returns no hits.
+- **Visuals (Stage 2):** Free **Unsplash API** (`UNSPLASH_ACCESS_KEY`, `Authorization: Client-ID <key>`) as primary portrait moody photo source — automatically triggers `links.download_location` and records `"Photo by <name> on Unsplash"` attribution in run metadata & the YouTube description draft. Optional secondary APIs: **Pixabay** (`PIXABAY_API_KEY`) and **Pexels** (`PEXELS_API_KEY`). Also supports local royalty-free photos/clips in `assets/backgrounds/`, falling back to **procedural dark atmospheric FFmpeg** vertical clips so runs never fail.
 - **Cinematic Horror Editor (Stage 3 FFmpeg):** Scales & center-crops clips/photos (including landscape) to `1080x1920` (9:16), adds slow Ken Burns zoom/pan motion, cool-teal/deep-navy horror color grading, vignette, subtle film grain, light-flicker effect, Devanagari captions in the central 4:5 safe zone (`Noto Sans Devanagari`), auto-ducked ambient BGM, and `-14 LUFS` loudness normalization.
 - **Thumbnail (Stage 4):** FFmpeg hero-frame extraction from the rendered Short + Pillow moody dark overlay + crisp bold dual-font Devanagari hook text (zero API key required).
-- **Publisher (Stage 5):** Default `publish_mode: "PRIVATE_REVIEW"` pauses before upload on live runs until Boss approval; enforces `containsSyntheticMedia: true`, `#Shorts`, 256 KB resumable uploads, and 2026 quota buckets.
+- **Publisher (Stage 5):** Default `publish_mode: "PRIVATE_REVIEW"` pauses before upload on live runs until Boss approval; enforces `containsSyntheticMedia: true`, `#Shorts`, photographer credit lines, 256 KB resumable uploads, and 2026 quota buckets.
 
 *(To opt in to billed Gemini media APIs, explicitly set `cost_mode: "paid"` in `config/channel.yaml` or `COST_MODE=paid` in env.)*
 
@@ -22,7 +22,7 @@ By default, `config/channel.yaml` runs in **`cost_mode: "free"`** with **`daily_
 - **Worker Agents (sequential with `qa_critic` gate after every stage):**
   0. `topic_scout` — Continues active multi-part series or proposes a fresh non-repeating topic.
   1. `script_writer` — Generates vertical Short script (0–3s hook, shot list, VO, captions, SFX/BGM, `#Shorts` metadata).
-  2. `video_creator` — Free default: `edge-tts` (`gTTS` fallback) + Pixabay/Pexels stock (procedural FFmpeg fallback). Paid opt-in: `gemini-omni-1.2-flash` + `gemini-3.8-flash-tts` (`v1beta`, structured `speech_metadata`).
+  2. `video_creator` — Free default: `edge-tts` (`gTTS` fallback) + Unsplash (`download_location` + attribution) → Pixabay → Pexels → `assets/backgrounds/` → procedural FFmpeg horror clips. Paid opt-in: `gemini-omni-1.2-flash` + `gemini-3.8-flash-tts` (`v1beta`, structured `speech_metadata`).
   3. `video_editor` — Automated FFmpeg pipeline with horror grading, Ken Burns, vignette, grain, flicker, Devanagari/English safe-zone captions, auto-ducked BGM, and `-14 LUFS`.
   4. `thumbnail_creator` — Free default: hero-frame extraction + Pillow dark overlay + Devanagari hook typography. Paid opt-in: `gemini-nano-banana-2.1`.
   5. `video_publisher` — YouTube Data API v3 (`videos.insert` resumable upload in 256 KB chunks, `status.containsSyntheticMedia = true`, separate 100-call/day bucket reset midnight PT, `thumbnails.set` after processing).
@@ -52,8 +52,9 @@ Variable names are documented in `config/.env.example`. Configure real values in
 
 - `COST_MODE=free` *(default — keeps ₹0 spend hard-enforced)*
 - `GEMINI_API_KEY` *(free-tier Google AI Studio key for scripting)*
-- `PIXABAY_API_KEY` *(free key from [pixabay.com/api/docs](https://pixabay.com/api/docs/) — primary stock visuals)*
-- `PEXELS_API_KEY` *(optional secondary stock fallback if you have one)*
+- `UNSPLASH_ACCESS_KEY` *(free access key from [unsplash.com/developers](https://unsplash.com/developers) — primary stock visuals)*
+- `PIXABAY_API_KEY` *(optional secondary stock API)*
+- `PEXELS_API_KEY` *(optional secondary stock API)*
 - `YOUTUBE_TOKEN_JSON` *(for live YouTube upload — generated once via `python3 scripts/setup_youtube_oauth.py --client-secrets /path/outside/repo/client_secrets.json`)*
 - *(Optional)* `NOTIFIER_WEBHOOK_URL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `DISCORD_WEBHOOK_URL`
 
@@ -67,7 +68,7 @@ Keep GitHub repository **Variable** `ENABLE_LIVE_SCHEDULE` unset (or `false`) wh
 
 ### Option B: GitHub Actions Fallback (Any Plan)
 Already configured in `.github/workflows/daily_short.yml`:
-- Passes `COST_MODE=free`, `GEMINI_API_KEY`, `PIXABAY_API_KEY`, and optional `PEXELS_API_KEY` from Secrets.
+- Passes `COST_MODE=free`, `GEMINI_API_KEY`, `UNSPLASH_ACCESS_KEY`, and optional `PIXABAY_API_KEY` / `PEXELS_API_KEY` from Secrets.
 - Daily schedule: `cron: '30 3 * * *'` (03:30 UTC = 09:00 AM IST), safely guarded by `vars.ENABLE_LIVE_SCHEDULE == 'true'` (defaults to `mock` mode).
 - Manual run: **Actions → ShortsFactory AI Daily Short → Run workflow** (`mock` or `live`).
 - Uploads `state.json`, `logs.jsonl`, `daily_summary.md`, `.mp4`, `.png`, and `.json` as GitHub Actions Artifacts (14-day retention).

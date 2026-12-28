@@ -153,6 +153,7 @@ class VideoAndAudioArtifact(BaseModel):
     tts_model_used: str
     video_model_used: str
     speech_metadata_used: list[dict[str, Any]] = Field(default_factory=list)
+    attributions: list[str] = Field(default_factory=list)
     estimated_cost_usd: float = Field(default=0.0, ge=0.0)
 
 
@@ -392,8 +393,11 @@ class FreeMediaSettings(BaseModel):
     )
     edge_tts_rate: str = "-8%"
     edge_tts_pitch: str = "-4Hz"
-    stock_primary: Literal["pixabay", "pexels"] = "pixabay"
-    stock_secondary: Literal["pexels", "pixabay", "none"] = "pexels"
+    stock_primary: Literal["unsplash", "pixabay", "pexels"] = "unsplash"
+    stock_secondary: list[Literal["unsplash", "pixabay", "pexels"]] = Field(
+        default_factory=lambda: ["pixabay", "pexels"]
+    )
+    local_backgrounds_dir: str = "assets/backgrounds"
     default_stock_queries: list[str] = Field(
         default_factory=lambda: [
             "dark foggy forest night",

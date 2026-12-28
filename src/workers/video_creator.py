@@ -95,7 +95,7 @@ def run(
     if config.is_free_mode:
         prompt_summary = (
             f"cost_mode=free (₹0 spend enforced — paid Gemini media APIs hard-blocked)\n"
-            f"Visuals: Pixabay API (primary) -> Pexels API (optional) -> FFmpeg procedural horror\n"
+            f"Visuals: Unsplash API (primary) -> Pixabay -> Pexels -> assets/backgrounds/ -> FFmpeg procedural horror\n"
             f"TTS: edge-tts ({config.free_media.edge_tts_locale}, dynamic voice selection) -> gTTS fallback\n"
             f"Scenes: {len(script.scenes)} clips, {total_video_sec}s total"
         )
@@ -155,8 +155,9 @@ def run(
             voiceover_path=str(vo_path),
             voiceover_duration_sec=vo_info["duration_sec"],
             tts_model_used="edge-tts (mock)" if config.is_free_mode else config.models.tts_model,
-            video_model_used="pixabay+ffmpeg-procedural (mock)" if config.is_free_mode else config.models.video_model,
+            video_model_used="unsplash+ffmpeg-procedural (mock)" if config.is_free_mode else config.models.video_model,
             speech_metadata_used=meta_log,
+            attributions=[],
             estimated_cost_usd=0.0,
         )
         return {
@@ -168,10 +169,15 @@ def run(
 
     # --- ZERO-COST FREE LIVE MODE (default; ZERO paid Gemini API calls) ---
     if config.is_free_mode:
+        from src.utils.config import REPO_ROOT
+
         _build_local_character_sheet(sheet_path, bible)
         clip_assets = []
         providers_used: list[str] = []
+        attributions: list[str] = []
         default_queries = config.free_media.default_stock_queries
+        local_bg_cfg = Path(config.free_media.local_backgrounds_dir)
+        local_bg_dir = local_bg_cfg if local_bg_cfg.is_absolute() else (REPO_ROOT / local_bg_cfg)
 
         for idx, scene in enumerate(script.scenes):
             clip_file = clips_dir / f"scene_{scene.scene_id:02d}.mp4"
@@ -181,13 +187,17 @@ def run(
                 query=query,
                 dest_dir=stock_dir,
                 scene_id=scene.scene_id,
+                local_backgrounds_dir=local_bg_dir,
             )
+
+            if stock_hit and stock_hit.get("attribution"):
+                attr = str(stock_hit["attribution"])
+                if attr not in attributions:
+                    attributions.append(attr)
 
             if stock_hit and stock_hit["media_type"] == "video":
                 clip_path = Path(stock_hit["path"])
                 info = probe_media(clip_path)
-                # Ensure clip metadata reflects vertical 9:16 output produced in Stage 3;
-                # normalize landscape stock right here so Stage 2 QA sees 1080x1920 clips.
                 if info["height"] <= info["width"]:
                     from src.utils.ffmpeg_helpers import run_ffmpeg
 
@@ -278,6 +288,7 @@ def run(
                 "voice": tts_meta["voice"],
                 "fallback_used": tts_meta["fallback_used"],
                 "visual_providers": providers_used,
+                "attributions": attributions,
             }
         ]
         artifact = VideoAndAudioArtifact(
@@ -289,6 +300,7 @@ def run(
             tts_model_used=f"{tts_meta['provider']}:{tts_meta['voice']}",
             video_model_used=",".join(dict.fromkeys(providers_used)),
             speech_metadata_used=meta_log,
+            attributions=attributions,
             estimated_cost_usd=0.0,
         )
         return {
