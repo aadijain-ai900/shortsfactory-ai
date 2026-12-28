@@ -11,7 +11,9 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
+import random
 import re
 import time
 from collections.abc import Callable
@@ -27,6 +29,8 @@ from src.utils.cost_estimator import (
 )
 from src.utils.quota_tracker import is_http_429_error
 
+logger = logging.getLogger(__name__)
+
 
 class MissingCredentialError(RuntimeError):
     """Raised when a live Gemini call lacks GEMINI_API_KEY in environment variables."""
@@ -36,20 +40,77 @@ class GeminiFreeTierRateLimitError(RuntimeError):
     """Raised when Google AI Studio free-tier Gemini Flash returns HTTP 429 after brief retries."""
 
 
+class GeminiTransientError(RuntimeError):
+    """Raised when Gemini API returns transient 504/503/500 errors across all bounded retries."""
+
+
 def _strip_json_fences(text: str) -> str:
     cleaned = text.strip()
     match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", cleaned, flags=re.DOTALL | re.IGNORECASE)
     return match.group(1).strip() if match else cleaned
 
 
+def _error_status_code(exc: Exception) -> int | None:
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if isinstance(code, int):
+        return code
+    resp = getattr(exc, "resp", None)
+    status = getattr(resp, "status", None)
+    if status is not None:
+        try:
+            return int(status)
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
 def _is_rate_limit_error(exc: Exception) -> bool:
     if is_http_429_error(exc):
         return True
-    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
-    if code == 429:
+    if _error_status_code(exc) == 429:
         return True
     msg = str(exc).lower()
     return "429" in msg or "resource_exhausted" in msg or "quota" in msg or "rate limit" in msg
+
+
+def _is_transient_gemini_error(exc: Exception) -> bool:
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return True
+    code = _error_status_code(exc)
+    if code in (500, 502, 503, 504):
+        return True
+    msg = str(exc).lower()
+    return any(
+        tok in msg
+        for tok in (
+            "504",
+            "deadline_exceeded",
+            "deadline expired",
+            "503",
+            "unavailable",
+            "502",
+            "500",
+            "internal",
+            "timed out",
+            "timeout",
+            "connection reset",
+        )
+    )
+
+
+def _is_deadline_or_schema_error(exc: Exception) -> bool:
+    code = _error_status_code(exc)
+    msg = str(exc).lower()
+    if code == 504 or "deadline_exceeded" in msg or "deadline expired" in msg:
+        return True
+    if code == 400 and ("schema" in msg or "invalid_argument" in msg or "thinking" in msg):
+        return True
+    return False
+
+
+def _is_thinking_unsupported_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return _error_status_code(exc) == 400 and "thinking" in msg
 
 
 class GeminiClientWrapper:
@@ -75,9 +136,9 @@ class GeminiClientWrapper:
 
         key = self._require_key()
         # Disable hidden SDK retries (default 5 attempts, up to 60s delay each) so our
-        # explicit bounded retry/backoff policy owns timing and fails fast on 429/schema errors.
+        # explicit bounded retry/backoff policy owns timing and fails fast.
         http_opts_kwargs: dict[str, Any] = {
-            "timeout": 60_000,
+            "timeout": int(self.config.models.text_timeout_ms),
             "retry_options": types.HttpRetryOptions(attempts=1),
         }
         if api_version:
@@ -87,55 +148,144 @@ class GeminiClientWrapper:
             http_options=types.HttpOptions(**http_opts_kwargs),
         )
 
-    def generate_json(
+    def _compute_retry_delay(
         self,
-        prompt: str,
+        attempt: int,
         *,
-        response_schema: dict[str, Any] | type | None = None,
-        client_override: Any | None = None,
-        sleep_fn: Callable[[float], None] = time.sleep,
-    ) -> tuple[dict[str, Any], float]:
-        """Generate structured JSON using config.models.text_model.
+        is_rate_limit: bool,
+        jitter_fn: Callable[[float, float], float] = random.uniform,
+    ) -> float:
+        delays = list(self.config.retries.gemini_retry_delays_sec or [5.0, 15.0])
+        if is_rate_limit and not self.config.retries.gemini_retry_delays_sec:
+            base = float(self.config.retries.free_tier_429_base_delay_sec)
+            raw_delay = base * (2 ** (attempt - 1))
+        elif attempt - 1 < len(delays):
+            raw_delay = float(delays[attempt - 1])
+        else:
+            raw_delay = float(delays[-1]) * (2 ** (attempt - len(delays)))
+        jitter_max = max(float(self.config.retries.gemini_retry_jitter_sec), 0.0)
+        jitter = jitter_fn(0.0, jitter_max) if jitter_max > 0 else 0.0
+        return round(raw_delay + jitter, 2)
 
-        In free mode, refuses paid-only text models and handles HTTP 429 with brief
-        retry/backoff before halting cleanly (never falls back to paid endpoints).
-        """
-        self.config.assert_model_allowed_for_cost_mode(
-            self.config.models.text_model,
-            purpose="text_json_generation",
-        )
-        from google.genai import types
-
-        client = client_override or self._make_client()
-        max_429_retries = max(self.config.retries.free_tier_429_max_attempts, 1)
-        base_delay = float(self.config.retries.free_tier_429_base_delay_sec)
-
+    def _build_gen_config(
+        self,
+        types_mod: Any,
+        *,
+        response_schema: dict[str, Any] | type | None,
+        use_thinking_budget: bool,
+    ) -> Any:
         cfg_kwargs: dict[str, Any] = {
             "response_mime_type": "application/json",
             "temperature": 0.6,
         }
         if response_schema is not None:
             cfg_kwargs["response_schema"] = response_schema
-        gen_config = types.GenerateContentConfig(**cfg_kwargs)
+        budget = self.config.models.text_thinking_budget
+        if use_thinking_budget and budget is not None:
+            cfg_kwargs["thinking_config"] = types_mod.ThinkingConfig(thinking_budget=int(budget))
+        return types_mod.GenerateContentConfig(**cfg_kwargs)
+
+    def generate_json(
+        self,
+        prompt: str,
+        *,
+        stage: str = "text_generation",
+        response_schema: dict[str, Any] | type | None = None,
+        client_override: Any | None = None,
+        sleep_fn: Callable[[float], None] = time.sleep,
+        jitter_fn: Callable[[float, float], float] = random.uniform,
+    ) -> tuple[dict[str, Any], float]:
+        """Generate structured JSON using config.models.text_model.
+
+        - Minimizes latency with ThinkingConfig(thinking_budget=0) when configured.
+        - Retries transient 504/DEADLINE_EXCEEDED, 503/UNAVAILABLE, 500, and 429/RESOURCE_EXHAUSTED
+          up to gemini_max_attempts (bounded exponential backoff + jitter), NEVER falling back
+          to paid endpoints.
+        - If strict response_schema triggers a 504/400 schema timeout, drops response_schema on
+          the next attempt and relies on response_mime_type='application/json' + alias normalizer.
+        """
+        model_name = self.config.models.text_model
+        self.config.assert_model_allowed_for_cost_mode(
+            model_name,
+            purpose=f"{stage}:text_json_generation",
+        )
+        from google.genai import types
+
+        client = client_override or self._make_client()
+        max_attempts = max(int(self.config.retries.gemini_max_attempts), 1)
+        active_schema = response_schema
+        use_thinking = self.config.models.text_thinking_budget is not None
 
         response = None
-        for attempt in range(1, max_429_retries + 1):
+        for attempt in range(1, max_attempts + 1):
+            gen_config = self._build_gen_config(
+                types,
+                response_schema=active_schema,
+                use_thinking_budget=use_thinking,
+            )
             try:
                 response = client.models.generate_content(
-                    model=self.config.models.text_model,
+                    model=model_name,
                     contents=prompt,
                     config=gen_config,
                 )
                 break
             except Exception as exc:
-                if _is_rate_limit_error(exc):
-                    if attempt < max_429_retries:
-                        sleep_fn(base_delay * (2 ** (attempt - 1)))
+                rate_limited = _is_rate_limit_error(exc)
+                transient = _is_transient_gemini_error(exc)
+                short_err = str(exc).replace("\n", " ")[:300]
+
+                # Compatibility fallback if a model rejects thinking_budget=0
+                if _is_thinking_unsupported_error(exc) and use_thinking and attempt < max_attempts:
+                    logger.warning(
+                        "[stage=%s model=%s] ThinkingConfig unsupported on attempt %d/%d; retrying without it: %s",
+                        stage, model_name, attempt, max_attempts, short_err,
+                    )
+                    use_thinking = False
+                    continue
+
+                if rate_limited or transient:
+                    # If constrained decoding stalled with 504 or rejected schema, drop response_schema on retry
+                    if active_schema is not None and _is_deadline_or_schema_error(exc):
+                        logger.warning(
+                            "[stage=%s model=%s] Dropping strict response_schema after attempt %d/%d error; "
+                            "falling back to JSON mode + prompt keys + alias normalizer.",
+                            stage, model_name, attempt, max_attempts,
+                        )
+                        active_schema = None
+
+                    if attempt < max_attempts:
+                        delay = self._compute_retry_delay(
+                            attempt,
+                            is_rate_limit=rate_limited,
+                            jitter_fn=jitter_fn,
+                        )
+                        logger.warning(
+                            "[stage=%s model=%s] Transient Gemini error on attempt %d/%d (%s). "
+                            "Retrying in %.2fs (no paid fallback)...",
+                            stage, model_name, attempt, max_attempts, short_err, delay,
+                        )
+                        sleep_fn(delay)
                         continue
-                    raise GeminiFreeTierRateLimitError(
-                        f"Gemini free-tier rate limit (HTTP 429) on '{self.config.models.text_model}' "
-                        f"after {attempt} attempt(s). Halting cleanly — refusing any paid fallback."
+
+                    logger.error(
+                        "[stage=%s model=%s] Exhausted %d/%d attempts: %s",
+                        stage, model_name, attempt, max_attempts, short_err,
+                    )
+                    if rate_limited:
+                        raise GeminiFreeTierRateLimitError(
+                            f"[stage={stage} model={model_name}] Gemini free-tier rate limit (HTTP 429) "
+                            f"after {attempt} attempt(s). Halting cleanly — refusing any paid fallback."
+                        ) from exc
+                    raise GeminiTransientError(
+                        f"[stage={stage} model={model_name}] Gemini transient error after {attempt} attempt(s): "
+                        f"{short_err}"
                     ) from exc
+
+                logger.error(
+                    "[stage=%s model=%s] Non-retryable Gemini error on attempt %d/%d: %s",
+                    stage, model_name, attempt, max_attempts, short_err,
+                )
                 raise
 
         raw_text = (getattr(response, "text", None) or "{}")

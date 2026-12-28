@@ -90,8 +90,9 @@ def test_gemini_429_retries_briefly_then_halts_cleanly_without_paid_fallback(
     monkeypatch.setenv("COST_MODE", "free")
     monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
     cfg = load_channel_config()
-    cfg.retries.free_tier_429_max_attempts = 2
-    cfg.retries.free_tier_429_base_delay_sec = 3.0
+    cfg.retries.gemini_max_attempts = 2
+    cfg.retries.gemini_retry_delays_sec = [3.0]
+    cfg.retries.gemini_retry_jitter_sec = 0.0
     client = GeminiClientWrapper(cfg)
 
     class Fake429Error(Exception):
@@ -102,7 +103,13 @@ def test_gemini_429_retries_briefly_then_halts_cleanly_without_paid_fallback(
     sleeps: list[float] = []
 
     with pytest.raises(GeminiFreeTierRateLimitError, match="refusing any paid fallback"):
-        client.generate_json("write topic", client_override=fake_sdk, sleep_fn=sleeps.append)
+        client.generate_json(
+            "write topic",
+            stage="topic_scout",
+            client_override=fake_sdk,
+            sleep_fn=sleeps.append,
+            jitter_fn=lambda a, b: 0.0,
+        )
 
     assert fake_sdk.models.generate_content.call_count == 2
     assert sleeps == [3.0]

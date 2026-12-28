@@ -414,6 +414,8 @@ class ModelSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     text_model: str = "gemini-3.8-flash"
+    text_thinking_budget: int | None = 0
+    text_timeout_ms: int = Field(default=90_000, ge=5_000, le=300_000)
     video_model: str = "gemini-omni-1.2-flash"
     tts_model: str = "gemini-3.8-flash-tts"
     tts_api_version: str = "v1beta"
@@ -436,7 +438,10 @@ class RetrySettings(BaseModel):
 
     transient_max_attempts: int = 3
     transient_base_delay_sec: float = 1.5
-    free_tier_429_max_attempts: int = 2
+    gemini_max_attempts: int = 3
+    gemini_retry_delays_sec: list[float] = Field(default_factory=lambda: [5.0, 15.0])
+    gemini_retry_jitter_sec: float = 1.5
+    free_tier_429_max_attempts: int = 3
     free_tier_429_base_delay_sec: float = 5.0
     schema_repair_max_attempts: int = 2
 

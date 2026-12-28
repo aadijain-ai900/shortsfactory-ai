@@ -253,5 +253,138 @@ def test_make_client_disables_hidden_sdk_retries_and_sets_timeout(
     monkeypatch.setattr(genai_mod, "Client", FakeClient)
     wrapper._make_client()
     opts = created["http_options"]
-    assert opts.timeout == 60_000
+    assert opts.timeout == 90_000
     assert opts.retry_options.attempts == 1
+
+
+def test_504_deadline_exceeded_retries_drops_schema_and_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COST_MODE", "free")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
+    cfg = load_channel_config()
+    cfg.retries.gemini_max_attempts = 3
+    cfg.retries.gemini_retry_delays_sec = [5.0, 15.0]
+    cfg.retries.gemini_retry_jitter_sec = 1.0
+    client = GeminiClientWrapper(cfg)
+
+    class Fake504Error(Exception):
+        code = 504
+
+    seen_configs: list = []
+
+    def _flaky_call(*, model, contents, config):
+        seen_configs.append(config)
+        if len(seen_configs) == 1:
+            raise Fake504Error(
+                "504 DEADLINE_EXCEEDED. {'error': {'code': 504, "
+                "'message': 'Deadline expired before operation could complete.', "
+                "'status': 'DEADLINE_EXCEEDED'}}"
+            )
+        return SimpleNamespace(text=json.dumps({"ok": True}))
+
+    fake_sdk = MagicMock()
+    fake_sdk.models.generate_content.side_effect = _flaky_call
+    sleeps: list[float] = []
+
+    parsed, cost = client.generate_json(
+        "write script",
+        stage="script_writer",
+        response_schema=script_writer.SCRIPT_RESPONSE_SCHEMA,
+        client_override=fake_sdk,
+        sleep_fn=sleeps.append,
+        jitter_fn=lambda a, b: 0.5,
+    )
+    assert parsed == {"ok": True}
+    assert cost == 0.0
+    assert len(seen_configs) == 2
+    assert sleeps == [5.5]
+    # Attempt 1 used thinking_budget=0 + response_schema; Attempt 2 dropped response_schema cleanly
+    assert seen_configs[0].thinking_config.thinking_budget == 0
+    assert seen_configs[0].response_schema == script_writer.SCRIPT_RESPONSE_SCHEMA
+    assert seen_configs[1].response_schema is None
+
+
+def test_504_exhausted_raises_terminal_error_with_stage_and_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from src.orchestrator.retry_policy import is_terminal_error
+    from src.workers.gemini_client import GeminiTransientError
+
+    monkeypatch.setenv("COST_MODE", "free")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
+    cfg = load_channel_config()
+    cfg.retries.gemini_max_attempts = 3
+    cfg.retries.gemini_retry_delays_sec = [5.0, 15.0]
+    cfg.retries.gemini_retry_jitter_sec = 0.0
+    client = GeminiClientWrapper(cfg)
+
+    class Fake504Error(Exception):
+        code = 504
+
+    fake_sdk = MagicMock()
+    fake_sdk.models.generate_content.side_effect = Fake504Error("504 DEADLINE_EXCEEDED")
+    sleeps: list[float] = []
+
+    with pytest.raises(GeminiTransientError) as exc_info:
+        client.generate_json(
+            "write script",
+            stage="script_writer",
+            client_override=fake_sdk,
+            sleep_fn=sleeps.append,
+            jitter_fn=lambda a, b: 0.0,
+        )
+    msg = str(exc_info.value)
+    assert "stage=script_writer" in msg
+    assert f"model={cfg.models.text_model}" in msg
+    assert "504 DEADLINE_EXCEEDED" in msg
+    assert fake_sdk.models.generate_content.call_count == 3
+    assert sleeps == [5.0, 15.0]
+    # Marked terminal so outer call_with_retries does NOT double-multiply retries
+    assert is_terminal_error(exc_info.value) is True
+
+
+def test_503_unavailable_and_daily_summary_failed_stage(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.orchestrator.manager import ManagerOrchestrator
+    from src.schemas.artifacts import RunStatus
+
+    monkeypatch.setenv("COST_MODE", "free")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
+    cfg = load_channel_config()
+    client = GeminiClientWrapper(cfg)
+
+    # Verify 503 UNAVAILABLE retries and succeeds
+    calls = {"n": 0}
+
+    def _flaky_503(*, model, contents, config):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("503 UNAVAILABLE: service temporarily overloaded")
+        return SimpleNamespace(text=json.dumps({"recovered": True}))
+
+    fake_sdk = MagicMock()
+    fake_sdk.models.generate_content.side_effect = _flaky_503
+    parsed, _ = client.generate_json(
+        "test",
+        stage="topic_scout",
+        client_override=fake_sdk,
+        sleep_fn=lambda _: None,
+        jitter_fn=lambda a, b: 0.0,
+    )
+    assert parsed == {"recovered": True}
+    assert calls["n"] == 2
+
+    # Verify daily_summary.md explicitly records Failed Stage on failure
+    mgr = ManagerOrchestrator(config=cfg, bible=load_character_bible(), runs_dir=tmp_path)
+
+    def _fail_topic(**kwargs):
+        raise RuntimeError("[stage=topic_scout model=gemini-3.8-flash] 504 DEADLINE_EXCEEDED")
+
+    monkeypatch.setattr(topic_scout, "run", _fail_topic)
+    state = mgr.run(mock=False, run_id="fail_sum_001", auto_approve=False)
+    assert state.status == RunStatus.FAILED
+    summary = (tmp_path / "fail_sum_001" / "daily_summary.md").read_text(encoding="utf-8")
+    assert "**Failed Stage:** `topic_scout`" in summary
+    assert "504 DEADLINE_EXCEEDED" in summary

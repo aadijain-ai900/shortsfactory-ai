@@ -75,7 +75,7 @@ TOPIC_RESPONSE_SCHEMA: dict[str, Any] = {
             },
             "required": ["series_name", "part", "total_parts"],
         },
-        "language": {"type": "STRING", "enum": ["hi", "en", "hi-en"]},
+        "language": {"type": "STRING"},
         "niche": {"type": "STRING"},
         "keywords": {"type": "ARRAY", "items": {"type": "STRING"}},
         "rationale": {"type": "STRING"},
@@ -165,7 +165,11 @@ def run(
         budget.assert_can_afford(est_cost, reason="topic_scout Gemini call", mock=False)
 
     client = GeminiClientWrapper(config)
-    raw_json, cost_usd = client.generate_json(prompt, response_schema=TOPIC_RESPONSE_SCHEMA)
+    raw_json, cost_usd = client.generate_json(
+        prompt,
+        stage="topic_scout",
+        response_schema=TOPIC_RESPONSE_SCHEMA,
+    )
     if config.is_free_mode:
         cost_usd = 0.0
 

@@ -119,6 +119,12 @@ class ManagerOrchestrator:
                 f"| {w.order} | {w.display_name} (`{stage}`) | `{w.status.value}` | "
                 f"{w.attempts} | {w.elapsed_sec:.2f} | `${w.estimated_cost_usd:.4f}` |"
             )
+        failed_stage = state.current_stage or next(
+            (s for s in PIPELINE_STAGES if state.workers.get(s) and state.workers[s].status == WorkerStatus.FAILED),
+            None,
+        )
+        if state.status in (RunStatus.FAILED, RunStatus.HALTED_BUDGET, RunStatus.HALTED_QUOTA) and failed_stage:
+            lines.extend(["", f"- **Failed Stage:** `{failed_stage}`"])
         if state.error_reason:
             lines.extend(["", f"> **Halted / Error Reason:** {redact_secrets(state.error_reason)}"])
         summary_path = run_dir / "daily_summary.md"

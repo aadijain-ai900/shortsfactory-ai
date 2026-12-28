@@ -28,7 +28,10 @@ def is_terminal_error(exc: Exception) -> bool:
     """Return True for errors that MUST NOT be retried blindly."""
     from pydantic import ValidationError
 
-    from src.workers.gemini_client import GeminiFreeTierRateLimitError
+    from src.workers.gemini_client import (
+        GeminiFreeTierRateLimitError,
+        GeminiTransientError,
+    )
 
     return isinstance(
         exc,
@@ -36,6 +39,7 @@ def is_terminal_error(exc: Exception) -> bool:
             BudgetExceededError,
             YouTubeQuotaExceededError,
             GeminiFreeTierRateLimitError,
+            GeminiTransientError,
             AbortRequestedError,
             PausedByBossError,
             PermissionError,
@@ -62,6 +66,9 @@ def is_transient_error(exc: Exception) -> bool:
             "502",
             "503",
             "504",
+            "deadline_exceeded",
+            "deadline expired",
+            "unavailable",
             "timed out",
             "timeout",
             "temporarily unavailable",

@@ -81,8 +81,10 @@ free_media:
 
 # Active 2026 Gemini models (NEVER use veo-3.1-*, legacy imagen-*, or gemini-4-argon)
 models:
-  # Free-tier Google AI Studio text model (used in both free & paid modes; 429 handled cleanly)
+  # Free-tier Google AI Studio text model (used in both free & paid modes; 429/504 handled cleanly)
   text_model: "gemini-3.8-flash"          # Swappable: gemini-3.5-flash-lite | gemini-3.6-flash
+  text_thinking_budget: 0                 # 0 disables thinking for fast JSON; set -1 for auto
+  text_timeout_ms: 90000                  # 90s per-request HTTP timeout
   # Paid media models below are HARD-BLOCKED whenever cost_mode == "free":
   video_model: "gemini-omni-1.2-flash"    # Opt-in paid only (blocked in free mode)
   tts_model: "gemini-3.8-flash-tts"       # Opt-in paid only (blocked in free mode)
@@ -101,7 +103,12 @@ pricing:
 retries:
   transient_max_attempts: 3
   transient_base_delay_sec: 1.5
-  free_tier_429_max_attempts: 2
+  gemini_max_attempts: 3
+  gemini_retry_delays_sec:
+    - 5.0
+    - 15.0
+  gemini_retry_jitter_sec: 1.5
+  free_tier_429_max_attempts: 3
   free_tier_429_base_delay_sec: 5.0
   schema_repair_max_attempts: 2
 
