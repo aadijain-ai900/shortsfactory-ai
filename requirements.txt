@@ -16,6 +16,10 @@ google-auth-httplib2>=0.2.0
 # Media & Images (thumbnail generation, readability check, hero fallback)
 Pillow>=10.4.0
 
+# Free-tier TTS Voiceover (zero API key required; ₹0 spend)
+edge-tts>=7.0.0
+gTTS>=2.5.0
+
 # HTTP & Boss Control Center Dashboard
 fastapi>=0.115.0,<1.0.0
 uvicorn[standard]>=0.32.0,<1.0.0

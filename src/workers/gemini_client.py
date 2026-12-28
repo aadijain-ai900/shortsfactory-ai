@@ -1,4 +1,11 @@
-"""Thin google-genai (2026 SDK) wrapper loading model IDs strictly from config/channel.yaml."""
+"""Thin google-genai (2026 SDK) wrapper loading model IDs strictly from config/channel.yaml.
+
+In cost_mode == "free" (default):
+- Hard-blocks gemini-omni-*, gemini-nano-banana-*, gemini-3.8-flash-tts*, and any other paid model.
+- Only allows free-tier text generation (e.g., gemini-3.8-flash) via GEMINI_API_KEY.
+- Handles HTTP 429 free-tier rate limits with brief retry/backoff then graceful halt
+  (never falls back to any paid endpoint).
+"""
 
 from __future__ import annotations
 
@@ -6,6 +13,8 @@ import base64
 import json
 import os
 import re
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -16,10 +25,15 @@ from src.utils.cost_estimator import (
     estimate_tts_cost,
     estimate_video_cost,
 )
+from src.utils.quota_tracker import is_http_429_error
 
 
 class MissingCredentialError(RuntimeError):
     """Raised when a live Gemini call lacks GEMINI_API_KEY in environment variables."""
+
+
+class GeminiFreeTierRateLimitError(RuntimeError):
+    """Raised when Google AI Studio free-tier Gemini Flash returns HTTP 429 after brief retries."""
 
 
 def _strip_json_fences(text: str) -> str:
@@ -28,8 +42,18 @@ def _strip_json_fences(text: str) -> str:
     return match.group(1).strip() if match else cleaned
 
 
+def _is_rate_limit_error(exc: Exception) -> bool:
+    if is_http_429_error(exc):
+        return True
+    code = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+    if code == 429:
+        return True
+    msg = str(exc).lower()
+    return "429" in msg or "resource_exhausted" in msg or "quota" in msg or "rate limit" in msg
+
+
 class GeminiClientWrapper:
-    """Wrapper around google-genai SDK enforcing active 2026 models and v1beta TTS speech_metadata."""
+    """Wrapper around google-genai SDK enforcing active 2026 models and ₹0 free-mode guards."""
 
     def __init__(self, config: ChannelConfig) -> None:
         self.config = config
@@ -39,9 +63,9 @@ class GeminiClientWrapper:
     def _require_key(self) -> str:
         if not self.api_key:
             raise MissingCredentialError(
-                "GEMINI_API_KEY environment variable is missing. Configure it in "
-                "Antigravity Project Settings > Environment or GitHub Actions Secrets, "
-                "or run with --mock."
+                "GEMINI_API_KEY environment variable is missing. Configure a free-tier "
+                "Google AI Studio key in Antigravity Project Settings > Environment or "
+                "GitHub Actions Secrets, or run with --mock."
             )
         return self.api_key
 
@@ -57,22 +81,58 @@ class GeminiClientWrapper:
             )
         return genai.Client(api_key=key)
 
-    def generate_json(self, prompt: str) -> tuple[dict[str, Any], float]:
-        """Generate structured JSON using config.models.text_model (default gemini-3.8-flash)."""
+    def generate_json(
+        self,
+        prompt: str,
+        *,
+        client_override: Any | None = None,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> tuple[dict[str, Any], float]:
+        """Generate structured JSON using config.models.text_model.
+
+        In free mode, refuses paid-only text models and handles HTTP 429 with brief
+        retry/backoff before halting cleanly (never falls back to paid endpoints).
+        """
+        self.config.assert_model_allowed_for_cost_mode(
+            self.config.models.text_model,
+            purpose="text_json_generation",
+        )
         from google.genai import types
 
-        client = self._make_client()
-        response = client.models.generate_content(
-            model=self.config.models.text_model,
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.6,
-            ),
-        )
-        raw_text = response.text or "{}"
+        client = client_override or self._make_client()
+        max_429_retries = max(self.config.retries.free_tier_429_max_attempts, 1)
+        base_delay = float(self.config.retries.free_tier_429_base_delay_sec)
+
+        response = None
+        for attempt in range(1, max_429_retries + 1):
+            try:
+                response = client.models.generate_content(
+                    model=self.config.models.text_model,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.6,
+                    ),
+                )
+                break
+            except Exception as exc:
+                if _is_rate_limit_error(exc):
+                    if attempt < max_429_retries:
+                        sleep_fn(base_delay * (2 ** (attempt - 1)))
+                        continue
+                    raise GeminiFreeTierRateLimitError(
+                        f"Gemini free-tier rate limit (HTTP 429) on '{self.config.models.text_model}' "
+                        f"after {attempt} attempt(s). Halting cleanly — refusing any paid fallback."
+                    ) from exc
+                raise
+
+        raw_text = (getattr(response, "text", None) or "{}")
         parsed = json.loads(_strip_json_fences(raw_text))
-        cost = estimate_text_cost(len(prompt), len(raw_text), self.config.pricing, mock=False)
+        cost = (
+            0.0
+            if self.config.is_free_mode
+            else estimate_text_cost(len(prompt), len(raw_text), self.config.pricing, mock=False)
+        )
         return parsed, cost
 
     def generate_tts_audio(
@@ -80,11 +140,11 @@ class GeminiClientWrapper:
         segments: list[dict[str, str]],
         output_path: Path,
     ) -> tuple[Path, list[dict[str, Any]], float]:
-        """Synthesize voiceover with gemini-3.8-flash-tts on v1beta using structured speech_metadata.
-
-        Each item in `segments` has: {"text": "...", "style": "...", "speaker": "..."}.
-        Style directions are NEVER injected inline inside the spoken transcript text.
-        """
+        """Synthesize voiceover with gemini-3.8-flash-tts (PAID ONLY — blocked in free mode)."""
+        self.config.assert_model_allowed_for_cost_mode(
+            self.config.models.tts_model,
+            purpose="paid_gemini_tts",
+        )
         from google.genai import types
 
         client = self._make_client(api_version=self.config.models.tts_api_version)
@@ -141,7 +201,11 @@ class GeminiClientWrapper:
         aspect_ratio: str = "9:16",
         reference_image_path: Path | None = None,
     ) -> tuple[Path, float]:
-        """Generate a vertical 9:16 clip (3-15s) via gemini-omni-1.2-flash Interactions API."""
+        """Generate a vertical 9:16 clip via gemini-omni-1.2-flash (PAID ONLY — blocked in free mode)."""
+        self.config.assert_model_allowed_for_cost_mode(
+            self.config.models.video_model,
+            purpose="paid_gemini_video_generation",
+        )
         client = self._make_client(api_version="v1beta")
         inputs: Any
         if reference_image_path and reference_image_path.exists():
@@ -174,7 +238,11 @@ class GeminiClientWrapper:
         output_path: Path,
         aspect_ratio: str = "9:16",
     ) -> tuple[Path, float]:
-        """Generate an image/thumbnail/character sheet via gemini-nano-banana-2.1."""
+        """Generate an image via gemini-nano-banana-2.1 (PAID ONLY — blocked in free mode)."""
+        self.config.assert_model_allowed_for_cost_mode(
+            self.config.models.image_model,
+            purpose="paid_gemini_image_generation",
+        )
         client = self._make_client(api_version="v1beta")
         interaction = client.interactions.create(
             model=self.config.models.image_model,

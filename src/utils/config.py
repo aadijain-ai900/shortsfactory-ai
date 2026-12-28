@@ -21,6 +21,8 @@ SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,80}$")
 
 SECRET_ENV_VARS = (
     "GEMINI_API_KEY",
+    "PIXABAY_API_KEY",
+    "PEXELS_API_KEY",
     "YOUTUBE_CLIENT_SECRETS_JSON",
     "YOUTUBE_TOKEN_JSON",
     "YOUTUBE_CLIENT_ID",
@@ -53,13 +55,20 @@ def validate_run_id(run_id: str) -> str:
 
 
 def load_channel_config(path: Path | None = None) -> ChannelConfig:
-    """Load and validate config/channel.yaml and reject banned model IDs."""
+    """Load and validate config/channel.yaml, apply COST_MODE env, and reject banned models."""
     cfg_path = path or DEFAULT_CHANNEL_YAML
     raw: dict[str, Any] = {}
     if cfg_path.exists():
         loaded = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
         if isinstance(loaded, dict):
             raw = loaded
+    env_cost_mode = os.environ.get("COST_MODE", "").strip().lower()
+    if env_cost_mode in ("free", "paid"):
+        raw.setdefault("channel", {})
+        if isinstance(raw["channel"], dict):
+            raw["channel"]["cost_mode"] = env_cost_mode
+            if env_cost_mode == "free":
+                raw["channel"]["daily_budget_usd"] = 0.0
     cfg = ChannelConfig.model_validate(raw)
     cfg.assert_no_banned_models()
     return cfg

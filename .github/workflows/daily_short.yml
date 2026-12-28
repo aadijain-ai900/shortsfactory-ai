@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Run mode: mock (zero cost) or live (real API calls)"
+        description: "Run mode: mock (offline synthetic) or live (uses free-tier APIs when COST_MODE=free)"
         required: true
         default: "mock"
         type: choice
@@ -29,7 +29,7 @@ on:
 
   schedule:
     # 03:30 UTC = 09:00 AM IST (Asia/Kolkata)
-    # Guarded by repository variable ENABLE_LIVE_SCHEDULE == 'true' so it never spends API budget accidentally.
+    # Guarded by repository variable ENABLE_LIVE_SCHEDULE == 'true' and COST_MODE=free by default.
     - cron: "30 3 * * *"
 
 permissions:
@@ -46,7 +46,10 @@ jobs:
 
     env:
       TZ: "Asia/Kolkata"
+      COST_MODE: "free"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
       YOUTUBE_CLIENT_SECRETS_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRETS_JSON }}
       YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
       YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}

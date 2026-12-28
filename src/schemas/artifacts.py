@@ -341,10 +341,11 @@ class ChannelSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     name: str = "ShortsFactory AI"
+    cost_mode: Literal["free", "paid"] = "free"
     timezone: str = "Asia/Kolkata"
     daily_run_time: str = "09:00"
     language: Literal["hi", "en", "hi-en"] = "hi"
-    niche: str = "3D stylized animated horror & mystery stories"
+    niche: str = "Dark atmospheric horror & mystery stories"
     target_duration_sec: int = Field(default=42, ge=30, le=55)
     min_duration_sec: int = Field(default=30, ge=15, le=55)
     max_duration_sec: int = Field(default=55, ge=30, le=59)
@@ -354,7 +355,7 @@ class ChannelSettings(BaseModel):
     fps: int = 30
     publish_mode: PublishMode = PublishMode.PRIVATE_REVIEW
     videos_per_day: int = 1
-    daily_budget_usd: float = 2.0
+    daily_budget_usd: float = 0.0
     category_id: str = "24"
     default_tags: list[str] = Field(default_factory=list)
 
@@ -374,6 +375,35 @@ class MediaSettings(BaseModel):
     max_parallel_clips: int = Field(default=1, ge=1, le=4)
     audio_sample_rate: int = 48000
     video_crf: int = 21
+    horror_grade_enabled: bool = True
+    ken_burns_enabled: bool = True
+    vignette_enabled: bool = True
+    film_grain_enabled: bool = True
+    flicker_enabled: bool = True
+
+
+class FreeMediaSettings(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    tts_provider: Literal["edge_tts", "gtts"] = "edge_tts"
+    edge_tts_locale: str = "hi-IN"
+    edge_tts_preferred_voices: list[str] = Field(
+        default_factory=lambda: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
+    )
+    edge_tts_rate: str = "-8%"
+    edge_tts_pitch: str = "-4Hz"
+    stock_primary: Literal["pixabay", "pexels"] = "pixabay"
+    stock_secondary: Literal["pexels", "pixabay", "none"] = "pexels"
+    default_stock_queries: list[str] = Field(
+        default_factory=lambda: [
+            "dark foggy forest night",
+            "abandoned corridor shadow",
+            "dark train window rain night",
+            "mysterious fog streetlamp night",
+            "empty hallway eerie lighting",
+            "misty night moon silhouettes",
+        ]
+    )
 
 
 class ModelSettings(BaseModel):
@@ -402,6 +432,8 @@ class RetrySettings(BaseModel):
 
     transient_max_attempts: int = 3
     transient_base_delay_sec: float = 1.5
+    free_tier_429_max_attempts: int = 2
+    free_tier_429_base_delay_sec: float = 5.0
     schema_repair_max_attempts: int = 2
 
 
@@ -432,6 +464,7 @@ class ChannelConfig(BaseModel):
 
     channel: ChannelSettings = Field(default_factory=ChannelSettings)
     media: MediaSettings = Field(default_factory=MediaSettings)
+    free_media: FreeMediaSettings = Field(default_factory=FreeMediaSettings)
     models: ModelSettings = Field(default_factory=ModelSettings)
     pricing: PricingSettings = Field(default_factory=PricingSettings)
     retries: RetrySettings = Field(default_factory=RetrySettings)
@@ -440,6 +473,35 @@ class ChannelConfig(BaseModel):
     banned_model_prefixes: list[str] = Field(
         default_factory=lambda: ["veo-3.1-", "imagen-", "gemini-4-argon"]
     )
+    paid_only_model_prefixes: list[str] = Field(
+        default_factory=lambda: [
+            "gemini-omni-",
+            "gemini-nano-banana-",
+            "gemini-3.8-flash-tts",
+            "gemini-3.8-flash-lite-tts",
+            "gemini-3-pro-image",
+            "gemini-3.1-pro",
+            "gemini-4-carbon",
+            "gemini-4-neon",
+        ]
+    )
+
+    def model_post_init(self, __context: Any) -> None:
+        # Hard zero-spend invariant: free mode always forces daily_budget_usd = 0.00
+        if self.channel.cost_mode == "free":
+            self.channel.daily_budget_usd = 0.0
+
+    @property
+    def is_free_mode(self) -> bool:
+        return self.channel.cost_mode == "free"
+
+    def is_paid_only_model(self, model_id: str) -> bool:
+        lowered = model_id.lower().strip()
+        if any(lowered.startswith(prefix.lower()) for prefix in self.paid_only_model_prefixes):
+            return True
+        if lowered.endswith("-tts"):
+            return True
+        return False
 
     def assert_no_banned_models(self) -> None:
         """Raise ValueError if any configured model matches a deprecated prefix."""
@@ -457,3 +519,19 @@ class ChannelConfig(BaseModel):
                         f"Configured model '{key}={model_id}' is banned/deprecated "
                         f"(matches '{prefix}'). Update config/channel.yaml."
                     )
+
+    def assert_model_allowed_for_cost_mode(self, model_id: str, purpose: str = "API call") -> None:
+        """Hard ₹0 guard: block any paid/billed endpoint whenever cost_mode == 'free'."""
+        lowered = model_id.lower().strip()
+        for prefix in self.banned_model_prefixes:
+            if lowered.startswith(prefix.lower()):
+                raise ValueError(
+                    f"Model '{model_id}' is banned/deprecated (matches '{prefix}')."
+                )
+        if self.is_free_mode and self.is_paid_only_model(model_id):
+            raise PermissionError(
+                f"ZERO-SPEND GUARD: Refusing paid model '{model_id}' for '{purpose}' "
+                f"because cost_mode='free' (₹0 spend enforced). Set cost_mode='paid' "
+                f"in config/channel.yaml (or COST_MODE=paid) only to opt in to billing."
+            )
+

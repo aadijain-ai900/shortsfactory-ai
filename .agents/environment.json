@@ -1,5 +1,5 @@
 {
-  "install": "sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fontconfig && fc-cache -fv >/dev/null 2>&1 && python3 -m pip install -r requirements.txt && python3 scripts/verify_setup.py --allow-missing-secrets",
+  "install": "sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-core fontconfig && fc-cache -fv >/dev/null 2>&1 && python3 -m pip install -r requirements.txt && python3 -c \"import edge_tts, gtts\" && python3 scripts/verify_setup.py --allow-missing-secrets",
   "terminals": [
     {
       "name": "boss-dashboard",

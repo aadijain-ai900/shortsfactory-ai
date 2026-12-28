@@ -1,12 +1,16 @@
 # ShortsFactory AI — Central Channel & Pipeline Configuration
 # Edit values here without modifying Python code.
+#
+# DEFAULT: Strict zero-cost mode (cost_mode: "free", daily_budget_usd: 0.00).
+# Set cost_mode: "paid" (or env COST_MODE=paid) ONLY to opt in to billed Gemini media APIs.
 
 channel:
   name: "ShortsFactory AI — Horror & Mystery"
+  cost_mode: "free"  # "free" (default, ₹0 hard guard) | "paid" (strictly opt-in)
   timezone: "Asia/Kolkata"
   daily_run_time: "09:00"
   language: "hi"  # Supported: "hi", "en", "hi-en"
-  niche: "3D stylized animated horror & mystery stories"
+  niche: "Dark atmospheric horror & mystery stories"
   target_duration_sec: 42
   min_duration_sec: 30
   max_duration_sec: 55
@@ -16,13 +20,13 @@ channel:
   fps: 30
   publish_mode: "PRIVATE_REVIEW"  # DRY_RUN | PRIVATE_REVIEW | SCHEDULED | PUBLIC
   videos_per_day: 1
-  daily_budget_usd: 2.00
+  daily_budget_usd: 0.00  # Hard-enforced to 0.00 when cost_mode == "free"
   category_id: "24"  # Entertainment
   default_tags:
     - "shorts"
     - "hindi horror"
     - "mystery"
-    - "3d animation"
+    - "horror story"
     - "shortsfactory"
 
 media:
@@ -40,17 +44,45 @@ media:
   max_parallel_clips: 1  # Sequential (1) or bounded parallel (2)
   audio_sample_rate: 48000
   video_crf: 21
+  # Cinematic horror grading applied in Stage 3 FFmpeg assembly
+  horror_grade_enabled: true
+  ken_burns_enabled: true
+  vignette_enabled: true
+  film_grain_enabled: true
+  flicker_enabled: true
+
+free_media:
+  # Free TTS (zero API key required)
+  tts_provider: "edge_tts"  # primary: edge-tts (dynamic hi-IN voice lookup), fallback: gTTS
+  edge_tts_locale: "hi-IN"
+  edge_tts_preferred_voices:
+    - "hi-IN-MadhurNeural"
+    - "hi-IN-SwaraNeural"
+  edge_tts_rate: "-8%"
+  edge_tts_pitch: "-4Hz"
+  # Free stock visuals: Pixabay primary (key via PIXABAY_API_KEY), Pexels optional fallback (PEXELS_API_KEY)
+  stock_primary: "pixabay"
+  stock_secondary: "pexels"
+  default_stock_queries:
+    - "dark foggy forest night"
+    - "abandoned corridor shadow"
+    - "dark train window rain night"
+    - "mysterious fog streetlamp night"
+    - "empty hallway eerie lighting"
+    - "misty night moon silhouettes"
 
 # Active 2026 Gemini models (NEVER use veo-3.1-*, legacy imagen-*, or gemini-4-argon)
 models:
-  text_model: "gemini-3.8-flash"          # Swappable: gemini-4-hydrogen | gemini-4-carbon
-  video_model: "gemini-omni-1.2-flash"    # 3-15s vertical video clips via Interactions API
-  tts_model: "gemini-3.8-flash-tts"       # Swappable: gemini-3.8-flash-lite-tts (v1beta + speech_metadata)
+  # Free-tier Google AI Studio text model (used in both free & paid modes; 429 handled cleanly)
+  text_model: "gemini-3.8-flash"          # Swappable: gemini-3.5-flash-lite | gemini-3.6-flash
+  # Paid media models below are HARD-BLOCKED whenever cost_mode == "free":
+  video_model: "gemini-omni-1.2-flash"    # Opt-in paid only (blocked in free mode)
+  tts_model: "gemini-3.8-flash-tts"       # Opt-in paid only (blocked in free mode)
   tts_api_version: "v1beta"
   tts_voice: "Kore"
-  image_model: "gemini-nano-banana-2.1"   # Swappable: gemini-nano-banana-3 | gemini-3-pro-image
+  image_model: "gemini-nano-banana-2.1"   # Opt-in paid only (blocked in free mode)
 
-# Conservative cost estimates (USD) used for pre-call budget gating
+# Conservative cost estimates (USD) used ONLY when cost_mode == "paid"
 pricing:
   text_input_per_1m_usd: 0.75
   text_output_per_1m_usd: 3.75
@@ -61,6 +93,8 @@ pricing:
 retries:
   transient_max_attempts: 3
   transient_base_delay_sec: 1.5
+  free_tier_429_max_attempts: 2
+  free_tier_429_base_delay_sec: 5.0
   schema_repair_max_attempts: 2
 
 youtube:
@@ -83,3 +117,14 @@ banned_model_prefixes:
   - "veo-3.1-"
   - "imagen-"
   - "gemini-4-argon"
+
+# Hard-blocked in cost_mode == "free" (₹0 guard)
+paid_only_model_prefixes:
+  - "gemini-omni-"
+  - "gemini-nano-banana-"
+  - "gemini-3.8-flash-tts"
+  - "gemini-3.8-flash-lite-tts"
+  - "gemini-3-pro-image"
+  - "gemini-3.1-pro"
+  - "gemini-4-carbon"
+  - "gemini-4-neon"

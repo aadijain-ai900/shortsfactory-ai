@@ -28,6 +28,8 @@ REQUIRED_IMPORTS = (
     "googleapiclient.discovery",
     "google.oauth2.credentials",
     "PIL",
+    "edge_tts",
+    "gtts",
     "fastapi",
     "uvicorn",
     "httpx",
@@ -86,7 +88,11 @@ def main() -> int:
     cfg = None
     try:
         cfg = load_channel_config()
-        _line("OK", "config/channel.yaml", f"Valid (tz={cfg.channel.timezone}, lang={cfg.channel.language}, models OK)")
+        _line(
+            "OK",
+            "config/channel.yaml",
+            f"Valid (cost_mode={cfg.channel.cost_mode}, budget=${cfg.channel.daily_budget_usd:.2f}, tz={cfg.channel.timezone}, lang={cfg.channel.language})",
+        )
     except Exception as exc:
         _line("FAIL", "config/channel.yaml", str(exc))
         failures += 1
@@ -133,8 +139,12 @@ def main() -> int:
     # 7. Environment variables presence (NEVER prints values)
     presence = env_presence_summary()
     gemini_set = presence["GEMINI_API_KEY"]
+    pixabay_set = presence["PIXABAY_API_KEY"]
+    pexels_set = presence["PEXELS_API_KEY"]
     yt_set = has_youtube_oauth_env()
-    _line("OK" if gemini_set else "WARN", "Env: GEMINI_API_KEY", "set" if gemini_set else "not set (fine for --mock; set in Project Settings > Environment for --live)")
+    _line("OK" if gemini_set else "WARN", "Env: GEMINI_API_KEY", "set" if gemini_set else "not set (optional for --mock; free-tier AI Studio key for live scripts)")
+    _line("OK" if pixabay_set else "WARN", "Env: PIXABAY_API_KEY", "set" if pixabay_set else "not set (optional — procedural FFmpeg horror clips used as fallback)")
+    _line("OK" if pexels_set else "WARN", "Env: PEXELS_API_KEY", "set" if pexels_set else "not set (optional secondary stock fallback)")
     _line("OK" if yt_set else "WARN", "Env: YouTube OAuth", "set" if yt_set else "not set (fine for --mock; run scripts/setup_youtube_oauth.py for --live)")
     if strict_secrets and not (gemini_set and yt_set):
         failures += 1

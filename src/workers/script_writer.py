@@ -211,11 +211,14 @@ def run(
             "cost_usd": 0.0,
         }
 
-    est_cost = estimate_text_cost(len(prompt), 3500, config.pricing, mock=False)
-    budget.assert_can_afford(est_cost, reason="script_writer Gemini call", mock=False)
+    if not config.is_free_mode:
+        est_cost = estimate_text_cost(len(prompt), 3500, config.pricing, mock=False)
+        budget.assert_can_afford(est_cost, reason="script_writer Gemini call", mock=False)
 
     client = GeminiClientWrapper(config)
     raw_json, cost_usd = client.generate_json(prompt)
+    if config.is_free_mode:
+        cost_usd = 0.0
     raw_json["run_id"] = run_id
     raw_json["stage"] = "script_writer"
     raw_json["estimated_cost_usd"] = cost_usd

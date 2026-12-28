@@ -123,7 +123,7 @@ def run(
     if qa_feedback:
         prompt += f"\n\nREPAIR THESE QA ISSUES: {qa_feedback}"
 
-    if mock:
+    if mock or config.is_free_mode:
         _render_mock_thumbnail(
             output_path=thumb_path,
             hero_frame_path=hero_path,
@@ -134,11 +134,13 @@ def run(
             font_path=config.media.font_path,
         )
         cost = 0.0
+        model_used = "ffmpeg-hero-pillow (free)" if config.is_free_mode else f"{config.models.image_model} (mock)"
     else:
         est_cost = estimate_image_cost(1, config.pricing, mock=False)
         budget.assert_can_afford(est_cost, reason="thumbnail_creator image call", mock=False)
         client = GeminiClientWrapper(config)
         _, cost = client.generate_image(prompt, thumb_path, aspect_ratio=config.channel.aspect_ratio)
+        model_used = config.models.image_model
 
     score = _compute_readability_score(thumb_path)
     passed = score >= 0.45
@@ -167,7 +169,7 @@ def run(
         width=tw,
         height=th,
         hook_text=hook_text,
-        model_used=config.models.image_model,
+        model_used=model_used,
         readability_score=score,
         readability_passed=passed,
         estimated_cost_usd=cost,

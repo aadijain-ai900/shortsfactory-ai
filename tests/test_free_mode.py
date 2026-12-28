@@ -1,0 +1,328 @@
+"""Tests verifying strict zero-cost free mode (₹0 spend guard, free TTS, Pixabay/Pexels, 429 handling)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import httpx
+import pytest
+
+from src.orchestrator.retry_policy import is_terminal_error
+from src.schemas.artifacts import (
+    CharacterBible,
+    EditedVideoArtifact,
+    ScriptArtifact,
+    SeriesInfo,
+    YouTubeMetadata,
+)
+from src.utils.config import load_channel_config, load_character_bible
+from src.utils.cost_estimator import BudgetGuard
+from src.utils.free_tts import select_edge_tts_voice, synthesize_free_voiceover
+from src.utils.stock_media import build_stock_query, fetch_free_stock_asset
+from src.workers import thumbnail_creator, video_creator
+from src.workers.gemini_client import (
+    GeminiClientWrapper,
+    GeminiFreeTierRateLimitError,
+)
+
+
+def _sample_script(run_id: str = "free_001") -> ScriptArtifact:
+    return ScriptArtifact(
+        run_id=run_id,
+        title="अंधेरी सुरंग का रहस्य #Shorts",
+        series_info=SeriesInfo(series_name="Rat ka Safar", part=1, total_parts=3),
+        language="hi",
+        target_duration_sec=30,
+        hook="रात 1 बजे सुरंग में कोई खड़ा था।",
+        scenes=[
+            {
+                "scene_id": 1,
+                "duration_sec": 3,
+                "visual_prompt": "9:16 vertical dark foggy forest night corridor",
+                "voiceover_text": "रात के अंधेरे में जंगल शांत था।",
+                "voice_style": "whispered suspense",
+                "caption_text": "रात के अंधेरे में...",
+            }
+        ],
+        youtube_metadata=YouTubeMetadata(
+            description="Dark horror story #Shorts",
+            tags=["shorts", "hindi horror"],
+            contains_synthetic_media=True,
+        ),
+    )
+
+
+def test_default_config_is_free_mode_with_zero_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("COST_MODE", raising=False)
+    cfg = load_channel_config()
+    assert cfg.channel.cost_mode == "free"
+    assert cfg.is_free_mode is True
+    assert cfg.channel.daily_budget_usd == 0.0
+
+
+def test_paid_endpoints_hard_blocked_in_free_mode(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("COST_MODE", "free")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
+    cfg = load_channel_config()
+    client = GeminiClientWrapper(cfg)
+
+    with pytest.raises(PermissionError, match="ZERO-SPEND GUARD"):
+        client.generate_video_clip("dark corridor", 5, tmp_path / "v.mp4")
+
+    with pytest.raises(PermissionError, match="ZERO-SPEND GUARD"):
+        client.generate_image("dark poster", tmp_path / "i.png")
+
+    with pytest.raises(PermissionError, match="ZERO-SPEND GUARD"):
+        client.generate_tts_audio([{"text": "नमस्ते", "style": "whisper"}], tmp_path / "a.wav")
+
+    # Paid-only text model also blocked in free mode
+    cfg.models.text_model = "gemini-4-carbon"
+    with pytest.raises(PermissionError, match="ZERO-SPEND GUARD"):
+        client.generate_json("hello")
+
+
+def test_gemini_429_retries_briefly_then_halts_cleanly_without_paid_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("COST_MODE", "free")
+    monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
+    cfg = load_channel_config()
+    cfg.retries.free_tier_429_max_attempts = 2
+    cfg.retries.free_tier_429_base_delay_sec = 3.0
+    client = GeminiClientWrapper(cfg)
+
+    class Fake429Error(Exception):
+        code = 429
+
+    fake_sdk = MagicMock()
+    fake_sdk.models.generate_content.side_effect = Fake429Error("429 RESOURCE_EXHAUSTED")
+    sleeps: list[float] = []
+
+    with pytest.raises(GeminiFreeTierRateLimitError, match="refusing any paid fallback"):
+        client.generate_json("write topic", client_override=fake_sdk, sleep_fn=sleeps.append)
+
+    assert fake_sdk.models.generate_content.call_count == 2
+    assert sleeps == [3.0]
+    assert is_terminal_error(GeminiFreeTierRateLimitError("429")) is True
+
+
+def test_edge_tts_dynamic_voice_selection_and_gtts_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake_voices = [
+        {"ShortName": "en-US-AriaNeural", "Locale": "en-US"},
+        {"ShortName": "hi-IN-SwaraNeural", "Locale": "hi-IN"},
+        {"ShortName": "hi-IN-MadhurNeural", "Locale": "hi-IN"},
+    ]
+    chosen = select_edge_tts_voice(
+        locale="hi-IN",
+        preferred_voices=["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
+        available_voices=fake_voices,
+    )
+    assert chosen == "hi-IN-MadhurNeural"
+
+    # If preferred missing, dynamically picks any available hi-IN voice
+    chosen_fallback = select_edge_tts_voice(
+        locale="hi-IN",
+        preferred_voices=["hi-IN-NonExistentNeural"],
+        available_voices=[{"ShortName": "hi-IN-AltVoiceNeural", "Locale": "hi-IN"}],
+    )
+    assert chosen_fallback == "hi-IN-AltVoiceNeural"
+
+    # Test graceful fallback to gTTS when edge-tts raises
+    from src.utils import free_tts
+
+    def _boom(*args, **kwargs):
+        raise RuntimeError("edge-tts network down")
+
+    def _fake_gtts(text: str, lang: str, output_mp3: Path) -> Path:
+        output_mp3.write_bytes(b"fake-mp3")
+        return output_mp3
+
+    def _fake_conv(src: Path, dst: Path, sample_rate: int = 48000) -> Path:
+        dst.write_bytes(b"fake-wav")
+        return dst
+
+    monkeypatch.setattr(free_tts, "select_edge_tts_voice", _boom)
+    monkeypatch.setattr(free_tts, "_synthesize_gtts", _fake_gtts)
+    monkeypatch.setattr(free_tts, "_convert_audio_to_wav", _fake_conv)
+
+    cfg = load_channel_config()
+    meta = synthesize_free_voiceover(
+        text="रात का सफ़र",
+        output_wav=tmp_path / "vo.wav",
+        language="hi",
+        settings=cfg.free_media,
+    )
+    assert meta["provider"] == "gtts"
+    assert meta["fallback_used"] is True
+    assert meta["cost_usd"] == 0.0
+    assert (tmp_path / "vo.wav").exists()
+
+
+def test_stock_media_pixabay_primary_and_pexels_fallback(tmp_path: Path) -> None:
+    # 1. Missing both keys -> returns None cleanly (triggers procedural FFmpeg fallback)
+    assert (
+        fetch_free_stock_asset(
+            query="dark forest",
+            dest_dir=tmp_path,
+            scene_id=1,
+            pixabay_api_key="",
+            pexels_api_key="",
+        )
+        is None
+    )
+
+    # 2. Pixabay primary returns video when PIXABAY_API_KEY is present
+    def pixabay_handler(request: httpx.Request) -> httpx.Response:
+        if "pixabay.com/api/videos/" in str(request.url):
+            assert request.url.params["key"] == "pb-test-key"
+            return httpx.Response(
+                200,
+                json={
+                    "hits": [
+                        {
+                            "id": 901,
+                            "videos": {
+                                "large": {
+                                    "url": "https://cdn.pixabay.test/dark_clip.mp4",
+                                    "width": 1080,
+                                    "height": 1920,
+                                }
+                            },
+                        }
+                    ]
+                },
+            )
+        if "cdn.pixabay.test/dark_clip.mp4" in str(request.url):
+            return httpx.Response(200, content=b"FAKE_MP4_BYTES")
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(pixabay_handler)) as c:
+        res = fetch_free_stock_asset(
+            query=build_stock_query("9:16 dark foggy train window rain"),
+            dest_dir=tmp_path,
+            scene_id=1,
+            pixabay_api_key="pb-test-key",
+            pexels_api_key="px-unused",
+            client_override=c,
+        )
+    assert res is not None
+    assert res["provider"] == "pixabay"
+    assert res["media_type"] == "video"
+    assert Path(res["path"]).read_bytes() == b"FAKE_MP4_BYTES"
+
+    # 3. Pixabay empty -> optional Pexels secondary fallback kicks in
+    def pexels_fallback_handler(request: httpx.Request) -> httpx.Response:
+        if "pixabay.com" in str(request.url):
+            return httpx.Response(200, json={"hits": []})
+        if "api.pexels.com/videos/search" in str(request.url):
+            assert request.headers["Authorization"] == "px-test-key"
+            return httpx.Response(
+                200,
+                json={
+                    "videos": [
+                        {
+                            "id": 77,
+                            "video_files": [
+                                {
+                                    "file_type": "video/mp4",
+                                    "link": "https://cdn.pexels.test/fog.mp4",
+                                    "width": 1080,
+                                    "height": 1920,
+                                }
+                            ],
+                        }
+                    ]
+                },
+            )
+        if "cdn.pexels.test/fog.mp4" in str(request.url):
+            return httpx.Response(200, content=b"PEXELS_MP4")
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(pexels_fallback_handler)) as c:
+        res2 = fetch_free_stock_asset(
+            query="dark fog",
+            dest_dir=tmp_path,
+            scene_id=2,
+            pixabay_api_key="pb-empty",
+            pexels_api_key="px-test-key",
+            client_override=c,
+        )
+    assert res2 is not None
+    assert res2["provider"] == "pexels"
+    assert res2["media_type"] == "video"
+
+
+def test_free_video_creator_procedural_fallback_and_free_thumbnail_zero_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("COST_MODE", "free")
+    monkeypatch.delenv("PIXABAY_API_KEY", raising=False)
+    monkeypatch.delenv("PEXELS_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+
+    cfg = load_channel_config()
+    bible: CharacterBible = load_character_bible()
+    script = _sample_script("free_proc_001")
+    budget = BudgetGuard(tmp_path, cfg)
+
+    # Stub free TTS to avoid outbound network in unit tests while exercising real FFmpeg procedural video
+    def _fake_vo(*, text: str, output_wav: Path, language: str, settings, sample_rate: int = 48000):
+        from src.utils.ffmpeg_helpers import synthesize_mock_voiceover
+
+        synthesize_mock_voiceover(output_wav, duration_sec=3.0, sample_rate=sample_rate)
+        return {
+            "provider": "edge_tts",
+            "voice": "hi-IN-MadhurNeural",
+            "fallback_used": False,
+            "output_wav": str(output_wav),
+            "cost_usd": 0.0,
+        }
+
+    monkeypatch.setattr(video_creator, "synthesize_free_voiceover", _fake_vo)
+
+    res = video_creator.run(
+        run_id="free_proc_001",
+        script=script,
+        config=cfg,
+        bible=bible,
+        run_dir=tmp_path / "free_proc_001",
+        budget=budget,
+        mock=False,  # LIVE free mode with NO stock keys and NO Gemini key!
+    )
+    assert res["cost_usd"] == 0.0
+    art = res["artifact"]
+    assert "ffmpeg-procedural" in art.video_model_used
+    assert art.clips[0].width == 1080
+    assert art.clips[0].height == 1920
+    assert Path(art.clips[0].path).exists()
+    assert Path(art.voiceover_path).exists()
+
+    # Stage 4 thumbnail in live free mode uses FFmpeg hero frame + Pillow (NO paid API key needed)
+    edited = EditedVideoArtifact(
+        run_id="free_proc_001",
+        output_video_path=art.clips[0].path,
+        video_sha256="a" * 64,
+        width=1080,
+        height=1920,
+        fps=30.0,
+        duration_sec=3.0,
+        has_audio=False,
+        file_size_bytes=Path(art.clips[0].path).stat().st_size,
+    )
+    thumb_res = thumbnail_creator.run(
+        run_id="free_proc_001",
+        script=script,
+        edited_video=edited,
+        config=cfg,
+        bible=bible,
+        run_dir=tmp_path / "free_proc_001",
+        budget=budget,
+        mock=False,
+    )
+    assert thumb_res["cost_usd"] == 0.0
+    assert thumb_res["artifact"].model_used == "ffmpeg-hero-pillow (free)"
+    assert Path(thumb_res["artifact"].thumbnail_path).exists()

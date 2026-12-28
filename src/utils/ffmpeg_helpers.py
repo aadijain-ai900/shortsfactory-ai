@@ -247,6 +247,115 @@ def synthesize_mock_voiceover(output_path: Path, duration_sec: float, sample_rat
     return output_path
 
 
+def synthesize_atmospheric_horror_clip(
+    output_path: Path,
+    duration_sec: float,
+    scene_id: int,
+    width: int = 1080,
+    height: int = 1920,
+    fps: int = 30,
+) -> Path:
+    """Generate a moody procedural dark-navy/cool-teal vertical 9:16 atmospheric horror clip.
+
+    Used automatically in free mode whenever stock API keys are unset or a query returns no hits.
+    """
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    palettes = [
+        ("0x06141B", "0x112E3A"),  # deep abyss teal
+        ("0x09101C", "0x162436"),  # midnight navy fog
+        ("0x0D1119", "0x1E2633"),  # shadow corridor slate
+        ("0x0B151A", "0x241B14"),  # faint amber practical glow
+        ("0x071818", "0x122D2D"),  # eerie pine mist
+        ("0x0A0E14", "0x1B222C"),  # storm steel dusk
+    ]
+    base_hex, fog_hex = palettes[(scene_id - 1) % len(palettes)]
+    # Drifting vertical/horizontal atmospheric fog beams + occasional subtle light flicker
+    vf = (
+        f"drawbox=x='mod(t*45+{scene_id * 110}\\,{width})-{width // 3}':y=0:w={width // 2}:h={height}:"
+        f"color={fog_hex}@0.38:t=fill,"
+        f"drawbox=x=0:y='mod(t*60+{scene_id * 190}\\,{height})':w={width}:h=260:"
+        f"color=0x0E2F3D@0.26:t=fill,"
+        f"drawbox=x=0:y='mod(t*130+{scene_id * 80}\\,{height})':w={width}:h=64:"
+        f"color=0xE89B3C@0.09:t=fill,"
+        f"boxblur=luma_radius=36:luma_power=2,"
+        f"vignette=PI/4,"
+        f"noise=alls=7:allf=t+u,"
+        f"eq=brightness='0.035*gt(sin(t*17+{scene_id})*sin(t*6.7)\\,0.88)'"
+    )
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"color=c={base_hex}:s={width}x{height}:r={fps}:d={duration_sec:.2f}",
+        "-vf",
+        vf,
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        str(output_path),
+    ]
+    run_ffmpeg(cmd, timeout=90)
+    return output_path
+
+
+def render_image_to_ken_burns_clip(
+    image_path: Path,
+    output_path: Path,
+    duration_sec: float,
+    width: int = 1080,
+    height: int = 1920,
+    fps: int = 30,
+    zoom_in: bool = True,
+) -> Path:
+    """Convert any photo (including landscape) to a 9:16 vertical clip with slow Ken Burns motion."""
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    frames = max(int(round(duration_sec * fps)), fps)
+    # Upscale & center-crop slightly larger than canvas for crisp smooth zoompan
+    pre_w = int(width * 1.25)
+    pre_h = int(height * 1.25)
+    if zoom_in:
+        z_expr = f"min(zoom+0.0009,1.16)"
+        x_expr = "iw/2-(iw/zoom/2)+sin(on/45)*18"
+    else:
+        z_expr = f"if(eq(on,1),1.15,max(1.0,zoom-0.0008))"
+        x_expr = "iw/2-(iw/zoom/2)-sin(on/50)*18"
+    vf = (
+        f"scale={pre_w}:{pre_h}:force_original_aspect_ratio=increase,"
+        f"crop={pre_w}:{pre_h},"
+        f"zoompan=z='{z_expr}':x='{x_expr}':y='ih/2-(ih/zoom/2)':"
+        f"d={frames}:s={width}x{height}:fps={fps},"
+        f"format=yuv420p"
+    )
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-loop",
+        "1",
+        "-i",
+        str(image_path),
+        "-vf",
+        vf,
+        "-t",
+        f"{duration_sec:.2f}",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        str(output_path),
+    ]
+    run_ffmpeg(cmd, timeout=120)
+    return output_path
+
+
 def write_ass_captions(
     output_path: Path,
     segments: list[dict[str, Any]],

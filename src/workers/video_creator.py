@@ -1,4 +1,11 @@
-"""Stage 2: Character & Scene Prep + 3D Animated Video + TTS Voiceover Creator."""
+"""Stage 2: Visuals & Voiceover Creator (Free ₹0 default or opt-in paid Gemini).
+
+In cost_mode == "free" (default):
+- Zero paid API calls: NEVER calls gemini-omni-*, gemini-nano-banana-*, or gemini-3.8-flash-tts.
+- Voiceover: edge-tts (dynamic hi-IN voice selection) with graceful gTTS fallback.
+- Visuals: Pixabay API (primary, PIXABAY_API_KEY) -> Pexels API (optional, PEXELS_API_KEY)
+  -> procedural dark atmospheric vertical FFmpeg fallback.
+"""
 
 from __future__ import annotations
 
@@ -21,21 +28,24 @@ from src.utils.cost_estimator import (
     estimate_video_cost,
 )
 from src.utils.ffmpeg_helpers import (
-    detect_devanagari_font,
     detect_latin_font,
     probe_media,
+    render_image_to_ken_burns_clip,
+    synthesize_atmospheric_horror_clip,
     synthesize_mock_clip,
     synthesize_mock_voiceover,
 )
+from src.utils.free_tts import synthesize_free_voiceover
+from src.utils.stock_media import build_stock_query, fetch_free_stock_asset
 from src.workers.gemini_client import GeminiClientWrapper
 
 
-def _build_mock_character_sheet(output_path: Path, bible: CharacterBible) -> Path:
+def _build_local_character_sheet(output_path: Path, bible: CharacterBible) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     img = Image.new("RGB", (1080, 1920), (11, 36, 48))
     draw = ImageDraw.Draw(img)
     draw.rectangle([60, 80, 1020, 1840], outline=(232, 155, 60), width=4)
-    font_path = detect_devanagari_font() or detect_latin_font()
+    font_path = detect_latin_font()
     title_font = ImageFont.truetype(font_path, 52) if font_path else ImageFont.load_default()
     body_font = ImageFont.truetype(font_path, 34) if font_path else ImageFont.load_default()
     draw.text((100, 130), f"CHARACTER BIBLE v{bible.bible_version}", fill=(232, 155, 60), font=title_font)
@@ -65,11 +75,12 @@ def run(
 ) -> dict[str, Any]:
     assets_dir = run_dir / "media"
     clips_dir = assets_dir / "clips"
+    stock_dir = assets_dir / "stock"
     clips_dir.mkdir(parents=True, exist_ok=True)
+    stock_dir.mkdir(parents=True, exist_ok=True)
     sheet_path = assets_dir / "character_sheet.png"
     vo_path = assets_dir / "voiceover.wav"
 
-    # Build structured speech_metadata payloads (NEVER embedded inside spoken transcript)
     tts_segments = [
         {
             "text": scene.voiceover_text,
@@ -81,17 +92,26 @@ def run(
     total_video_sec = sum(s.duration_sec for s in script.scenes)
     total_tts_chars = sum(len(seg["text"]) for seg in tts_segments)
 
-    prompt_summary = (
-        f"Style Bible: {bible.studio_style}\n"
-        f"Video Model: {config.models.video_model} ({len(script.scenes)} clips, {total_video_sec}s total)\n"
-        f"TTS Model: {config.models.tts_model} ({config.models.tts_api_version}, speech_metadata separated)\n"
-        f"Character Reference: {bible.characters[0].name if bible.characters else 'default'}"
-    )
+    if config.is_free_mode:
+        prompt_summary = (
+            f"cost_mode=free (₹0 spend enforced — paid Gemini media APIs hard-blocked)\n"
+            f"Visuals: Pixabay API (primary) -> Pexels API (optional) -> FFmpeg procedural horror\n"
+            f"TTS: edge-tts ({config.free_media.edge_tts_locale}, dynamic voice selection) -> gTTS fallback\n"
+            f"Scenes: {len(script.scenes)} clips, {total_video_sec}s total"
+        )
+    else:
+        prompt_summary = (
+            f"cost_mode=paid (opt-in)\n"
+            f"Style Bible: {bible.studio_style}\n"
+            f"Video Model: {config.models.video_model} ({len(script.scenes)} clips, {total_video_sec}s total)\n"
+            f"TTS Model: {config.models.tts_model} ({config.models.tts_api_version}, speech_metadata separated)\n"
+            f"Character Reference: {bible.characters[0].name if bible.characters else 'default'}"
+        )
     if qa_feedback:
         prompt_summary += f"\n\nREPAIR THESE QA ISSUES: {qa_feedback}"
 
     if mock:
-        _build_mock_character_sheet(sheet_path, bible)
+        _build_local_character_sheet(sheet_path, bible)
         clip_assets: list[ClipAsset] = []
         for scene in script.scenes:
             clip_file = clips_dir / f"scene_{scene.scene_id:02d}.mp4"
@@ -114,7 +134,7 @@ def run(
                     width=info["width"],
                     height=info["height"],
                     has_audio=info["has_audio"],
-                    model_used=f"{config.models.video_model} (mock)",
+                    model_used="ffmpeg-procedural (mock)" if config.is_free_mode else f"{config.models.video_model} (mock)",
                     cost_usd=0.0,
                 )
             )
@@ -134,8 +154,8 @@ def run(
             clips=clip_assets,
             voiceover_path=str(vo_path),
             voiceover_duration_sec=vo_info["duration_sec"],
-            tts_model_used=config.models.tts_model,
-            video_model_used=config.models.video_model,
+            tts_model_used="edge-tts (mock)" if config.is_free_mode else config.models.tts_model,
+            video_model_used="pixabay+ffmpeg-procedural (mock)" if config.is_free_mode else config.models.video_model,
             speech_metadata_used=meta_log,
             estimated_cost_usd=0.0,
         )
@@ -146,7 +166,139 @@ def run(
             "cost_usd": 0.0,
         }
 
-    # Live run: enforce budget cap BEFORE calling paid video & TTS models
+    # --- ZERO-COST FREE LIVE MODE (default; ZERO paid Gemini API calls) ---
+    if config.is_free_mode:
+        _build_local_character_sheet(sheet_path, bible)
+        clip_assets = []
+        providers_used: list[str] = []
+        default_queries = config.free_media.default_stock_queries
+
+        for idx, scene in enumerate(script.scenes):
+            clip_file = clips_dir / f"scene_{scene.scene_id:02d}.mp4"
+            fallback_q = default_queries[idx % len(default_queries)] if default_queries else "dark foggy night"
+            query = build_stock_query(scene.visual_prompt, fallback_query=fallback_q)
+            stock_hit = fetch_free_stock_asset(
+                query=query,
+                dest_dir=stock_dir,
+                scene_id=scene.scene_id,
+            )
+
+            if stock_hit and stock_hit["media_type"] == "video":
+                clip_path = Path(stock_hit["path"])
+                info = probe_media(clip_path)
+                # Ensure clip metadata reflects vertical 9:16 output produced in Stage 3;
+                # normalize landscape stock right here so Stage 2 QA sees 1080x1920 clips.
+                if info["height"] <= info["width"]:
+                    from src.utils.ffmpeg_helpers import run_ffmpeg
+
+                    run_ffmpeg(
+                        [
+                            "ffmpeg",
+                            "-y",
+                            "-i",
+                            str(clip_path),
+                            "-vf",
+                            (
+                                f"scale={config.channel.width}:{config.channel.height}:"
+                                f"force_original_aspect_ratio=increase,"
+                                f"crop={config.channel.width}:{config.channel.height},"
+                                f"fps={config.channel.fps},format=yuv420p"
+                            ),
+                            "-t",
+                            f"{float(scene.duration_sec):.2f}",
+                            "-an",
+                            "-c:v",
+                            "libx264",
+                            "-preset",
+                            "ultrafast",
+                            "-pix_fmt",
+                            "yuv420p",
+                            str(clip_file),
+                        ],
+                        timeout=120,
+                    )
+                    clip_path = clip_file
+                    info = probe_media(clip_path)
+                else:
+                    clip_file = clip_path
+                model_label = f"{stock_hit['provider']}-video (free)"
+                providers_used.append(stock_hit["provider"])
+            elif stock_hit and stock_hit["media_type"] == "image":
+                render_image_to_ken_burns_clip(
+                    image_path=Path(stock_hit["path"]),
+                    output_path=clip_file,
+                    duration_sec=float(scene.duration_sec),
+                    width=config.channel.width,
+                    height=config.channel.height,
+                    fps=config.channel.fps,
+                    zoom_in=(scene.scene_id % 2 == 1),
+                )
+                info = probe_media(clip_file)
+                model_label = f"{stock_hit['provider']}-photo-kenburns (free)"
+                providers_used.append(stock_hit["provider"])
+            else:
+                synthesize_atmospheric_horror_clip(
+                    output_path=clip_file,
+                    duration_sec=float(scene.duration_sec),
+                    scene_id=scene.scene_id,
+                    width=config.channel.width,
+                    height=config.channel.height,
+                    fps=config.channel.fps,
+                )
+                info = probe_media(clip_file)
+                model_label = "ffmpeg-procedural-horror (free)"
+                providers_used.append("ffmpeg-procedural")
+
+            clip_assets.append(
+                ClipAsset(
+                    scene_id=scene.scene_id,
+                    path=str(clip_file),
+                    duration_sec=info["duration_sec"],
+                    width=info["width"],
+                    height=info["height"],
+                    has_audio=info["has_audio"],
+                    model_used=model_label,
+                    cost_usd=0.0,
+                )
+            )
+
+        # Free Hindi/English narration via edge-tts (dynamic voice selection) + gTTS fallback
+        full_narration = " ".join(s.voiceover_text.strip() for s in script.scenes if s.voiceover_text.strip())
+        tts_meta = synthesize_free_voiceover(
+            text=full_narration,
+            output_wav=vo_path,
+            language=script.language,
+            settings=config.free_media,
+            sample_rate=config.media.audio_sample_rate,
+        )
+        vo_info = probe_media(vo_path)
+        meta_log = [
+            {
+                "tts_provider": tts_meta["provider"],
+                "voice": tts_meta["voice"],
+                "fallback_used": tts_meta["fallback_used"],
+                "visual_providers": providers_used,
+            }
+        ]
+        artifact = VideoAndAudioArtifact(
+            run_id=run_id,
+            character_sheet_path=str(sheet_path),
+            clips=sorted(clip_assets, key=lambda c: c.scene_id),
+            voiceover_path=str(vo_path),
+            voiceover_duration_sec=vo_info["duration_sec"],
+            tts_model_used=f"{tts_meta['provider']}:{tts_meta['voice']}",
+            video_model_used=",".join(dict.fromkeys(providers_used)),
+            speech_metadata_used=meta_log,
+            estimated_cost_usd=0.0,
+        )
+        return {
+            "artifact": artifact,
+            "prompt": prompt_summary,
+            "files": [str(sheet_path), str(vo_path)] + [c.path for c in clip_assets],
+            "cost_usd": 0.0,
+        }
+
+    # --- OPT-IN PAID MODE (only when cost_mode == "paid") ---
     est_video = estimate_video_cost(float(total_video_sec), config.pricing, mock=False)
     est_tts = estimate_tts_cost(total_tts_chars, config.pricing, mock=False)
     budget.assert_can_afford(
@@ -158,7 +310,6 @@ def run(
     client = GeminiClientWrapper(config)
     total_cost = 0.0
 
-    # Prepare or reuse character sheet
     ref_sheet: Path | None = None
     if bible.characters and bible.characters[0].reference_sheet_path:
         candidate = Path(bible.characters[0].reference_sheet_path)

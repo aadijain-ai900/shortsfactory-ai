@@ -76,11 +76,40 @@ def run(
         scene = ordered_scenes.get(clip.scene_id)
         target_dur = float(scene.duration_sec) if scene else float(clip.duration_sec)
         norm_clip = tmp_dir / f"norm_{clip.scene_id:02d}.mp4"
-        vf = (
-            f"scale={w}:{h}:force_original_aspect_ratio=increase,"
-            f"crop={w}:{h},fps={fps},format=yuv420p,"
-            f"tpad=stop_mode=clone:stop_duration={target_dur:.2f}"
-        )
+        vf_parts = [
+            f"scale={w}:{h}:force_original_aspect_ratio=increase",
+            f"crop={w}:{h}",
+            f"fps={fps}",
+        ]
+        # Slow Ken Burns push-in for live/free stock footage (skip in ultra-fast mock runs)
+        if not mock and config.media.ken_burns_enabled:
+            pre_w, pre_h = int(w * 1.12), int(h * 1.12)
+            vf_parts = [
+                f"scale={pre_w}:{pre_h}:force_original_aspect_ratio=increase",
+                f"crop={pre_w}:{pre_h}",
+                (
+                    f"zoompan=z='min(zoom+0.0005,1.10)':"
+                    f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+                    f"d=1:s={w}x{h}:fps={fps}"
+                ),
+            ]
+        # Cool-teal / deep-navy horror color grading
+        if config.media.horror_grade_enabled:
+            vf_parts.append("eq=contrast=1.14:brightness=-0.05:saturation=0.72")
+            vf_parts.append("colorbalance=bs=0.14:gs=0.06:rs=-0.08:bm=0.06:rm=-0.04")
+        if config.media.vignette_enabled:
+            vf_parts.append("vignette=PI/4")
+        if config.media.film_grain_enabled and not mock:
+            vf_parts.append("noise=alls=7:allf=t+u")
+        if config.media.flicker_enabled and not mock:
+            vf_parts.append(
+                f"eq=brightness='0.04*gt(sin(t*19+{clip.scene_id})*sin(t*7.3),0.88)'"
+            )
+        vf_parts.extend([
+            "format=yuv420p",
+            f"tpad=stop_mode=clone:stop_duration={target_dur:.2f}",
+        ])
+        vf = ",".join(vf_parts)
         run_ffmpeg(
             [
                 "ffmpeg",
