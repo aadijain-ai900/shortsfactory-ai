@@ -52,20 +52,43 @@ media:
   flicker_enabled: true
 
 free_media:
-  # Free TTS (zero API key required)
+  # Free TTS (zero API key required; per-scene audio-first synthesis)
   tts_provider: "edge_tts"  # primary: edge-tts (dynamic hi-IN voice lookup), fallback: gTTS
   edge_tts_locale: "hi-IN"
   edge_tts_preferred_voices:
     - "hi-IN-MadhurNeural"
     - "hi-IN-SwaraNeural"
-  edge_tts_rate: "-8%"
-  edge_tts_pitch: "-4Hz"
+  edge_tts_rate: "-4%"
+  edge_tts_pitch: "-6Hz"
+  scene_pause_sec: 0.25  # Natural breathing pause appended after each scene voiceover
+  custom_audio_dir: "assets/audio"  # Optional manual override: voiceover.mp3 or voiceover.wav
+  # Speaker role -> voice / rate / pitch mapping for dramatic Hindi pacing
+  speaker_profiles:
+    narrator:
+      preferred_voices:
+        - "hi-IN-MadhurNeural"
+        - "hi-IN-SwaraNeural"
+      rate: "-4%"
+      pitch: "-6Hz"
+    character_a:
+      preferred_voices:
+        - "hi-IN-SwaraNeural"
+        - "hi-IN-MadhurNeural"
+      rate: "+4%"
+      pitch: "+4Hz"
+    character_b:
+      preferred_voices:
+        - "hi-IN-MadhurNeural"
+        - "hi-IN-SwaraNeural"
+      rate: "-12%"
+      pitch: "-12Hz"
   # Free stock visuals priority:
-  #   1. Unsplash API (primary, UNSPLASH_ACCESS_KEY, Authorization: Client-ID <key>)
-  #   2. Pixabay API (optional secondary, PIXABAY_API_KEY)
-  #   3. Pexels API (optional secondary, PEXELS_API_KEY)
-  #   4. Local royalty-free files in assets/backgrounds/
-  #   5. Procedural dark atmospheric FFmpeg clips
+  #   1. Scene-numbered local override in assets/backgrounds/ (scene_01.mp4, scene_02.png, etc.)
+  #   2. Unsplash API (primary remote, UNSPLASH_ACCESS_KEY, Authorization: Client-ID <key>)
+  #   3. Pixabay API (optional secondary, PIXABAY_API_KEY)
+  #   4. Pexels API (optional secondary, PEXELS_API_KEY)
+  #   5. Generic local royalty-free files in assets/backgrounds/
+  #   6. Procedural dark atmospheric FFmpeg clips
   stock_primary: "unsplash"
   stock_secondary:
     - "pixabay"

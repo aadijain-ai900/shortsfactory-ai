@@ -195,6 +195,7 @@ SCRIPT_RESPONSE_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "scene_id": {"type": "INTEGER"},
                     "duration_sec": {"type": "INTEGER"},
+                    "speaker": {"type": "STRING"},
                     "visual_prompt": {"type": "STRING"},
                     "voiceover_text": {"type": "STRING"},
                     "voice_style": {"type": "STRING"},
@@ -204,6 +205,7 @@ SCRIPT_RESPONSE_SCHEMA: dict[str, Any] = {
                 "required": [
                     "scene_id",
                     "duration_sec",
+                    "speaker",
                     "visual_prompt",
                     "voiceover_text",
                     "voice_style",
@@ -253,6 +255,7 @@ _SCENE_ALIASES: dict[str, tuple[str, ...]] = {
         "time_sec",
         "seconds",
     ),
+    "speaker": ("role", "voice_role", "speaker_role", "character"),
     "visual_prompt": (
         "image_prompt",
         "video_prompt",
@@ -388,6 +391,15 @@ def normalize_script_payload(
                 sc["sfx"] = ", ".join(str(x) for x in sc["sfx"]).strip()
             if not sc.get("voice_style"):
                 sc["voice_style"] = "quiet tense suspense, measured pacing"
+            raw_speaker = str(sc.get("speaker") or "narrator").strip().lower().replace(" ", "_")
+            if raw_speaker in ("narrator", "character_a", "character_b"):
+                sc["speaker"] = raw_speaker
+            elif "b" in raw_speaker or "ghost" in raw_speaker or "shadow" in raw_speaker or "whisper" in raw_speaker or "reflection" in raw_speaker:
+                sc["speaker"] = "character_b"
+            elif "a" in raw_speaker or "protagonist" in raw_speaker or "aarav" in raw_speaker or "girl" in raw_speaker or "woman" in raw_speaker:
+                sc["speaker"] = "character_a"
+            else:
+                sc["speaker"] = "narrator"
             norm_scenes.append(sc)
         data["scenes"] = norm_scenes
 
@@ -411,7 +423,7 @@ def run(
     prompt = (
         f"You are Script Writer for ShortsFactory AI.\n"
         f"Write a tight vertical 9:16 YouTube Short script (~{config.channel.target_duration_sec}s, "
-        f"range {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s).\n"
+        f"target 40-48s of natural spoken audio, range {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s).\n"
         f"Topic: {topic.title_idea}\n"
         f"Hook angle: {topic.hook_angle}\n"
         f"Language: {config.channel.language}\n"
@@ -423,8 +435,16 @@ def run(
         f"  Top-level keys: title, series_info (series_name, part, total_parts), language, "
         f"target_duration_sec, hook, scenes, youtube_metadata (description, tags, category_id, contains_synthetic_media).\n"
         f"  Each object inside 'scenes' MUST use these EXACT keys: scene_id (int 1..N), duration_sec (int 3..15), "
-        f"visual_prompt (string), voiceover_text (string), voice_style (string), caption_text (string), sfx (string).\n"
+        f"speaker ('narrator' | 'character_a' | 'character_b'), visual_prompt (string), voiceover_text (string), "
+        f"voice_style (string), caption_text (string), sfx (string).\n"
         f"- Do NOT rename keys (never use scene_number, duration, narration, dialogue, image_prompt, or subtitle).\n"
+        f"- SPOKEN HINDI STYLE (critical for natural narration when language is 'hi' or 'hi-en'):\n"
+        f"  * Use crisp, everyday spoken Indian Hindi (bolchaal ki bhasha) — avoid heavy Sanskritized/literary words.\n"
+        f"  * Write ALL spoken numbers/times as Hindi words in voiceover_text (e.g., 'एक बजकर पंद्रह मिनट', 'सात', 'तीन', NOT digits).\n"
+        f"  * Use natural punctuation pauses (',', '...', '?', '!') inside voiceover_text for suspenseful pacing.\n"
+        f"  * Tag each scene's speaker with 'narrator', 'character_a', or 'character_b' so dialogue/whispers use distinct voices.\n"
+        f"  * WORD COUNT LIMIT: Keep total voiceover_text around 95-115 words across 5-6 scenes (~18-22 words/scene) "
+        f"so natural speech fits cleanly in 40-48 seconds (never write 56s+ walls of text).\n"
         f"- Each scene duration_sec MUST be 3..15 and total should stay within {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s.\n"
         f"- Keep voice_style SEPARATE from voiceover_text (never put stage directions inside voiceover_text).\n"
         f"- Include #Shorts in title or description.\n"

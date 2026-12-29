@@ -153,6 +153,16 @@ def evaluate_stage(
                 detail=f"Voiceover {artifact.voiceover_duration_sec:.2f}s ready." if vo_ok else "Voiceover file missing.",
             )
         )
+        clip_total = sum(c.duration_sec for c in artifact.clips)
+        drift = abs(clip_total - artifact.voiceover_duration_sec)
+        sync_ok = drift <= 1.5
+        checks.append(
+            QACheckItem(
+                name="audio_video_sync",
+                passed=sync_ok,
+                detail=f"Clips {clip_total:.2f}s vs VO {artifact.voiceover_duration_sec:.2f}s (drift {drift:.2f}s).",
+            )
+        )
 
     elif stage == "video_editor":
         assert isinstance(artifact, EditedVideoArtifact)
@@ -173,14 +183,23 @@ def evaluate_stage(
                 detail="AAC audio stream present." if artifact.has_audio else "Output video has no audio stream!",
             )
         )
-        dur_ok = config.channel.min_duration_sec <= artifact.duration_sec <= config.channel.max_duration_sec + 2.0
+        dur_ok = config.channel.min_duration_sec <= artifact.duration_sec <= 59.9
         checks.append(
             QACheckItem(
                 name="final_duration",
                 passed=dur_ok,
-                detail=f"{artifact.duration_sec:.2f}s (target {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s)",
+                detail=f"{artifact.duration_sec:.2f}s (Shorts limit <60s; target {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s)",
             )
         )
+        if artifact.duration_sec > config.channel.max_duration_sec + 2.0 and dur_ok:
+            checks.append(
+                QACheckItem(
+                    name="target_duration_soft",
+                    passed=False,
+                    detail=f"{artifact.duration_sec:.2f}s slightly exceeds preferred {config.channel.max_duration_sec}s (still valid <60s Short).",
+                    severity="warning",
+                )
+            )
         if config.channel.language in ("hi", "hi-en"):
             font_ok = bool(artifact.font_used and Path(artifact.font_used).exists())
             checks.append(

@@ -92,6 +92,7 @@ class SceneSpec(BaseModel):
 
     scene_id: int = Field(ge=1)
     duration_sec: int = Field(ge=3, le=15)
+    speaker: str = "narrator"  # "narrator" | "character_a" | "character_b"
     visual_prompt: str = Field(min_length=10)
     voiceover_text: str = Field(min_length=1)
     voice_style: str = "quiet tense suspense, measured pacing"
@@ -150,6 +151,8 @@ class VideoAndAudioArtifact(BaseModel):
     clips: list[ClipAsset] = Field(min_length=1)
     voiceover_path: str
     voiceover_duration_sec: float = Field(gt=0.0)
+    voiceover_source: str = "tts"  # "tts" | "manual_override" | "mock"
+    scene_audio_durations_sec: dict[int, float] = Field(default_factory=dict)
     tts_model_used: str
     video_model_used: str
     speech_metadata_used: list[dict[str, Any]] = Field(default_factory=list)
@@ -391,8 +394,29 @@ class FreeMediaSettings(BaseModel):
     edge_tts_preferred_voices: list[str] = Field(
         default_factory=lambda: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
     )
-    edge_tts_rate: str = "-8%"
-    edge_tts_pitch: str = "-4Hz"
+    edge_tts_rate: str = "-4%"
+    edge_tts_pitch: str = "-6Hz"
+    scene_pause_sec: float = Field(default=0.25, ge=0.0, le=1.0)
+    custom_audio_dir: str = "assets/audio"
+    speaker_profiles: dict[str, dict[str, Any]] = Field(
+        default_factory=lambda: {
+            "narrator": {
+                "preferred_voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
+                "rate": "-4%",
+                "pitch": "-6Hz",
+            },
+            "character_a": {
+                "preferred_voices": ["hi-IN-SwaraNeural", "hi-IN-MadhurNeural"],
+                "rate": "+4%",
+                "pitch": "+4Hz",
+            },
+            "character_b": {
+                "preferred_voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
+                "rate": "-12%",
+                "pitch": "-12Hz",
+            },
+        }
+    )
     stock_primary: Literal["unsplash", "pixabay", "pexels"] = "unsplash"
     stock_secondary: list[Literal["unsplash", "pixabay", "pexels"]] = Field(
         default_factory=lambda: ["pixabay", "pexels"]

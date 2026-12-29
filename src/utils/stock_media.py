@@ -273,6 +273,30 @@ def _try_pexels(
     return None
 
 
+def pick_scene_local_override(local_dir: Path | None, scene_id: int) -> dict[str, Any] | None:
+    """Check for scene-numbered custom assets (e.g., scene_01.mp4, scene_02.png) first."""
+    if local_dir is None or not local_dir.exists() or not local_dir.is_dir():
+        return None
+    stems = (f"scene_{scene_id:02d}", f"scene_{scene_id}")
+    ordered_exts = (".mp4", ".mov", ".webm", ".mkv", ".png", ".jpg", ".jpeg", ".webp")
+    for stem in stems:
+        for ext in ordered_exts:
+            candidate = local_dir / f"{stem}{ext}"
+            if candidate.is_file() and candidate.stat().st_size > 0:
+                media_type = "video" if ext in LOCAL_VIDEO_EXTS else "image"
+                return {
+                    "provider": "local_scene_override",
+                    "media_type": media_type,
+                    "path": str(candidate),
+                    "width": 0,
+                    "height": 0,
+                    "query": stem,
+                    "source_id": candidate.name,
+                    "attribution": None,
+                }
+    return None
+
+
 def pick_local_background(local_dir: Path | None, scene_id: int) -> dict[str, Any] | None:
     """Select a local royalty-free image/video from assets/backgrounds/ if present."""
     if local_dir is None or not local_dir.exists() or not local_dir.is_dir():
@@ -309,10 +333,17 @@ def fetch_free_stock_asset(
     client_override: httpx.Client | None = None,
 ) -> dict[str, Any] | None:
     """Fetch a free visual asset in priority order:
-    Unsplash -> Pixabay -> Pexels -> local assets/backgrounds/.
-
-    Returns normalized dict or None so Stage 2 falls back to procedural FFmpeg clips.
+    1. Scene-numbered local override (assets/backgrounds/scene_01.*)
+    2. Unsplash API (primary remote)
+    3. Pixabay API (optional secondary)
+    4. Pexels API (optional secondary)
+    5. Generic local file in assets/backgrounds/
+    Returns None so Stage 2 falls back to procedural FFmpeg clips.
     """
+    scene_override = pick_scene_local_override(local_backgrounds_dir, scene_id)
+    if scene_override is not None:
+        return scene_override
+
     un_key = (os.environ.get("UNSPLASH_ACCESS_KEY", "") if unsplash_access_key is None else unsplash_access_key).strip()
     pb_key = (os.environ.get("PIXABAY_API_KEY", "") if pixabay_api_key is None else pixabay_api_key).strip()
     px_key = (os.environ.get("PEXELS_API_KEY", "") if pexels_api_key is None else pexels_api_key).strip()

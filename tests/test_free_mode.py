@@ -147,7 +147,7 @@ def test_edge_tts_dynamic_voice_selection_and_gtts_fallback(
         output_mp3.write_bytes(b"fake-mp3")
         return output_mp3
 
-    def _fake_conv(src: Path, dst: Path, sample_rate: int = 48000) -> Path:
+    def _fake_conv(src: Path, dst: Path, sample_rate: int = 48000, pad_sec: float = 0.0) -> Path:
         dst.write_bytes(b"fake-wav")
         return dst
 
@@ -364,23 +364,28 @@ def test_free_video_creator_procedural_fallback_and_free_thumbnail_zero_keys(
 
     cfg = load_channel_config()
     cfg.free_media.local_backgrounds_dir = str(tmp_path / "no_local_bg")
+    cfg.free_media.custom_audio_dir = str(tmp_path / "no_custom_audio")
     bible: CharacterBible = load_character_bible()
     script = _sample_script("free_proc_001")
     budget = BudgetGuard(tmp_path, cfg)
 
-    def _fake_vo(*, text: str, output_wav: Path, language: str, settings, sample_rate: int = 48000):
+    def _fake_vo_scenes(*, scenes, output_dir, master_wav, language, settings, sample_rate: int = 48000):
         from src.utils.ffmpeg_helpers import synthesize_mock_voiceover
 
-        synthesize_mock_voiceover(output_wav, duration_sec=3.0, sample_rate=sample_rate)
+        synthesize_mock_voiceover(master_wav, duration_sec=3.0, sample_rate=sample_rate)
         return {
             "provider": "edge_tts",
-            "voice": "hi-IN-MadhurNeural",
+            "voices_used": ["edge_tts:hi-IN-MadhurNeural"],
             "fallback_used": False,
-            "output_wav": str(output_wav),
+            "output_wav": str(master_wav),
+            "voiceover_duration_sec": 3.0,
+            "scene_wavs": [str(master_wav)],
+            "scene_durations_sec": {int(scenes[0]["scene_id"]): 3.0},
+            "segments_meta": [{"scene_id": int(scenes[0]["scene_id"]), "duration_sec": 3.0}],
             "cost_usd": 0.0,
         }
 
-    monkeypatch.setattr(video_creator, "synthesize_free_voiceover", _fake_vo)
+    monkeypatch.setattr(video_creator, "synthesize_free_voiceover_scenes", _fake_vo_scenes)
 
     res = video_creator.run(
         run_id="free_proc_001",

@@ -1,10 +1,20 @@
-"""Stage 2: Visuals & Voiceover Creator (Free ₹0 default or opt-in paid Gemini).
+"""Stage 2: Visuals & Voiceover Creator (Audio-First Free ₹0 default or opt-in paid Gemini).
 
 In cost_mode == "free" (default):
 - Zero paid API calls: NEVER calls gemini-omni-*, gemini-nano-banana-*, or gemini-3.8-flash-tts.
-- Voiceover: edge-tts (dynamic hi-IN voice selection) with graceful gTTS fallback.
-- Visuals: Pixabay API (primary, PIXABAY_API_KEY) -> Pexels API (optional, PEXELS_API_KEY)
-  -> procedural dark atmospheric vertical FFmpeg fallback.
+- Audio-First Sync:
+  1. Checks manual override assets/audio/voiceover.{wav,mp3} first.
+  2. Otherwise generates voiceover PER SCENE via edge-tts (speaker role -> voice/rate/pitch)
+     with gTTS fallback and 0.2-0.3s breathing pause, measuring exact WAV duration via ffprobe.
+  3. Renders/loops/crops each scene's video clip to match its EXACT scene audio duration
+     before concatenation. Never speeds up, warps, or chops narration.
+- Visuals priority:
+  1. Scene-numbered local override (assets/backgrounds/scene_01.mp4 / .png / .jpg ...)
+  2. Unsplash API (primary remote)
+  3. Pixabay API (optional secondary)
+  4. Pexels API (optional secondary)
+  5. Generic local file in assets/backgrounds/
+  6. Procedural dark atmospheric vertical FFmpeg clip
 """
 
 from __future__ import annotations
@@ -31,11 +41,17 @@ from src.utils.ffmpeg_helpers import (
     detect_latin_font,
     probe_media,
     render_image_to_ken_burns_clip,
+    run_ffmpeg,
     synthesize_atmospheric_horror_clip,
     synthesize_mock_clip,
     synthesize_mock_voiceover,
 )
-from src.utils.free_tts import synthesize_free_voiceover
+from src.utils.free_tts import (
+    allocate_durations_by_word_count,
+    convert_manual_voiceover,
+    find_manual_voiceover,
+    synthesize_free_voiceover_scenes,
+)
 from src.utils.stock_media import build_stock_query, fetch_free_stock_asset
 from src.workers.gemini_client import GeminiClientWrapper
 
@@ -62,6 +78,45 @@ def _build_local_character_sheet(output_path: Path, bible: CharacterBible) -> Pa
     return output_path
 
 
+def _fit_video_to_duration(
+    *,
+    src_path: Path,
+    dest_path: Path,
+    target_dur: float,
+    width: int,
+    height: int,
+    fps: int,
+) -> dict[str, Any]:
+    """Scale/center-crop a video clip to 9:16 vertical and loop/trim cleanly to target_dur."""
+    dest_path.parent.mkdir(parents=True, exist_ok=True)
+    src_info = probe_media(src_path)
+    cmd = ["ffmpeg", "-y"]
+    # Loop shorter stock/override videos smoothly so we never freeze mid-scene
+    if src_info["duration_sec"] < target_dur - 0.05:
+        cmd.extend(["-stream_loop", "-1"])
+    cmd.extend([
+        "-i",
+        str(src_path),
+        "-vf",
+        (
+            f"scale={width}:{height}:force_original_aspect_ratio=increase,"
+            f"crop={width}:{height},fps={fps},format=yuv420p"
+        ),
+        "-t",
+        f"{target_dur:.3f}",
+        "-an",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "ultrafast",
+        "-pix_fmt",
+        "yuv420p",
+        str(dest_path),
+    ])
+    run_ffmpeg(cmd, timeout=120)
+    return probe_media(dest_path)
+
+
 def run(
     *,
     run_id: str,
@@ -76,16 +131,19 @@ def run(
     assets_dir = run_dir / "media"
     clips_dir = assets_dir / "clips"
     stock_dir = assets_dir / "stock"
+    vo_scenes_dir = assets_dir / "vo_scenes"
     clips_dir.mkdir(parents=True, exist_ok=True)
     stock_dir.mkdir(parents=True, exist_ok=True)
+    vo_scenes_dir.mkdir(parents=True, exist_ok=True)
     sheet_path = assets_dir / "character_sheet.png"
     vo_path = assets_dir / "voiceover.wav"
 
     tts_segments = [
         {
+            "scene_id": scene.scene_id,
             "text": scene.voiceover_text,
+            "speaker": getattr(scene, "speaker", "narrator"),
             "style": scene.voice_style,
-            "speaker": bible.characters[0].voice_speaker if bible.characters else "",
         }
         for scene in script.scenes
     ]
@@ -95,9 +153,10 @@ def run(
     if config.is_free_mode:
         prompt_summary = (
             f"cost_mode=free (₹0 spend enforced — paid Gemini media APIs hard-blocked)\n"
-            f"Visuals: Unsplash API (primary) -> Pixabay -> Pexels -> assets/backgrounds/ -> FFmpeg procedural horror\n"
-            f"TTS: edge-tts ({config.free_media.edge_tts_locale}, dynamic voice selection) -> gTTS fallback\n"
-            f"Scenes: {len(script.scenes)} clips, {total_video_sec}s total"
+            f"Audio-First Sync: per-scene TTS (or manual assets/audio/voiceover.{{wav,mp3}}) -> matched clip durations\n"
+            f"TTS: edge-tts multi-voice ({config.free_media.edge_tts_locale}) -> gTTS fallback\n"
+            f"Visuals: assets/backgrounds/scene_XX.* -> Unsplash -> Pixabay -> Pexels -> local -> FFmpeg procedural\n"
+            f"Scenes: {len(script.scenes)} scenes"
         )
     else:
         prompt_summary = (
@@ -113,6 +172,7 @@ def run(
     if mock:
         _build_local_character_sheet(sheet_path, bible)
         clip_assets: list[ClipAsset] = []
+        scene_durs: dict[int, float] = {}
         for scene in script.scenes:
             clip_file = clips_dir / f"scene_{scene.scene_id:02d}.mp4"
             synthesize_mock_clip(
@@ -126,6 +186,7 @@ def run(
                 font_path=config.media.font_path,
             )
             info = probe_media(clip_file)
+            scene_durs[scene.scene_id] = info["duration_sec"]
             clip_assets.append(
                 ClipAsset(
                     scene_id=scene.scene_id,
@@ -145,7 +206,12 @@ def run(
         )
         vo_info = probe_media(vo_path)
         meta_log = [
-            {"scene_id": s.scene_id, "speech_metadata": {"style": s.voice_style}}
+            {
+                "scene_id": s.scene_id,
+                "speaker": getattr(s, "speaker", "narrator"),
+                "duration_sec": scene_durs[s.scene_id],
+                "speech_metadata": {"style": s.voice_style},
+            }
             for s in script.scenes
         ]
         artifact = VideoAndAudioArtifact(
@@ -154,6 +220,8 @@ def run(
             clips=clip_assets,
             voiceover_path=str(vo_path),
             voiceover_duration_sec=vo_info["duration_sec"],
+            voiceover_source="mock",
+            scene_audio_durations_sec=scene_durs,
             tts_model_used="edge-tts (mock)" if config.is_free_mode else config.models.tts_model,
             video_model_used="unsplash+ffmpeg-procedural (mock)" if config.is_free_mode else config.models.video_model,
             speech_metadata_used=meta_log,
@@ -167,11 +235,54 @@ def run(
             "cost_usd": 0.0,
         }
 
-    # --- ZERO-COST FREE LIVE MODE (default; ZERO paid Gemini API calls) ---
+    # --- ZERO-COST FREE LIVE MODE (AUDIO-FIRST SYNC; ZERO paid Gemini API calls) ---
     if config.is_free_mode:
         from src.utils.config import REPO_ROOT
 
         _build_local_character_sheet(sheet_path, bible)
+
+        custom_audio_cfg = Path(config.free_media.custom_audio_dir)
+        custom_audio_dir = custom_audio_cfg if custom_audio_cfg.is_absolute() else (REPO_ROOT / custom_audio_cfg)
+        manual_vo = find_manual_voiceover(custom_audio_dir)
+
+        # STEP A: Produce master voiceover FIRST and determine exact duration per scene
+        if manual_vo is not None:
+            master_vo_dur = round(
+                convert_manual_voiceover(
+                    manual_vo,
+                    vo_path,
+                    sample_rate=config.media.audio_sample_rate,
+                ),
+                3,
+            )
+            scene_audio_durations = allocate_durations_by_word_count(script.scenes, master_vo_dur)
+            vo_source = "manual_override"
+            tts_model_label = f"manual:{manual_vo.name}"
+            tts_segments_meta: list[dict[str, Any]] = [
+                {
+                    "scene_id": s.scene_id,
+                    "speaker": getattr(s, "speaker", "narrator"),
+                    "duration_sec": scene_audio_durations[s.scene_id],
+                    "source": str(manual_vo),
+                }
+                for s in script.scenes
+            ]
+        else:
+            tts_result = synthesize_free_voiceover_scenes(
+                scenes=tts_segments,
+                output_dir=vo_scenes_dir,
+                master_wav=vo_path,
+                language=script.language,
+                settings=config.free_media,
+                sample_rate=config.media.audio_sample_rate,
+            )
+            master_vo_dur = float(tts_result["voiceover_duration_sec"])
+            scene_audio_durations = tts_result["scene_durations_sec"]
+            vo_source = "tts"
+            tts_model_label = ",".join(tts_result["voices_used"])
+            tts_segments_meta = tts_result["segments_meta"]
+
+        # STEP B: Generate/fit each video clip to EXACTLY match its scene's audio duration
         clip_assets = []
         providers_used: list[str] = []
         attributions: list[str] = []
@@ -180,6 +291,7 @@ def run(
         local_bg_dir = local_bg_cfg if local_bg_cfg.is_absolute() else (REPO_ROOT / local_bg_cfg)
 
         for idx, scene in enumerate(script.scenes):
+            target_dur = float(scene_audio_durations[scene.scene_id])
             clip_file = clips_dir / f"scene_{scene.scene_id:02d}.mp4"
             fallback_q = default_queries[idx % len(default_queries)] if default_queries else "dark foggy night"
             query = build_stock_query(scene.visual_prompt, fallback_query=fallback_q)
@@ -196,48 +308,21 @@ def run(
                     attributions.append(attr)
 
             if stock_hit and stock_hit["media_type"] == "video":
-                clip_path = Path(stock_hit["path"])
-                info = probe_media(clip_path)
-                if info["height"] <= info["width"]:
-                    from src.utils.ffmpeg_helpers import run_ffmpeg
-
-                    run_ffmpeg(
-                        [
-                            "ffmpeg",
-                            "-y",
-                            "-i",
-                            str(clip_path),
-                            "-vf",
-                            (
-                                f"scale={config.channel.width}:{config.channel.height}:"
-                                f"force_original_aspect_ratio=increase,"
-                                f"crop={config.channel.width}:{config.channel.height},"
-                                f"fps={config.channel.fps},format=yuv420p"
-                            ),
-                            "-t",
-                            f"{float(scene.duration_sec):.2f}",
-                            "-an",
-                            "-c:v",
-                            "libx264",
-                            "-preset",
-                            "ultrafast",
-                            "-pix_fmt",
-                            "yuv420p",
-                            str(clip_file),
-                        ],
-                        timeout=120,
-                    )
-                    clip_path = clip_file
-                    info = probe_media(clip_path)
-                else:
-                    clip_file = clip_path
+                info = _fit_video_to_duration(
+                    src_path=Path(stock_hit["path"]),
+                    dest_path=clip_file,
+                    target_dur=target_dur,
+                    width=config.channel.width,
+                    height=config.channel.height,
+                    fps=config.channel.fps,
+                )
                 model_label = f"{stock_hit['provider']}-video (free)"
                 providers_used.append(stock_hit["provider"])
             elif stock_hit and stock_hit["media_type"] == "image":
                 render_image_to_ken_burns_clip(
                     image_path=Path(stock_hit["path"]),
                     output_path=clip_file,
-                    duration_sec=float(scene.duration_sec),
+                    duration_sec=target_dur,
                     width=config.channel.width,
                     height=config.channel.height,
                     fps=config.channel.fps,
@@ -249,7 +334,7 @@ def run(
             else:
                 synthesize_atmospheric_horror_clip(
                     output_path=clip_file,
-                    duration_sec=float(scene.duration_sec),
+                    duration_sec=target_dur,
                     scene_id=scene.scene_id,
                     width=config.channel.width,
                     height=config.channel.height,
@@ -272,21 +357,12 @@ def run(
                 )
             )
 
-        # Free Hindi/English narration via edge-tts (dynamic voice selection) + gTTS fallback
-        full_narration = " ".join(s.voiceover_text.strip() for s in script.scenes if s.voiceover_text.strip())
-        tts_meta = synthesize_free_voiceover(
-            text=full_narration,
-            output_wav=vo_path,
-            language=script.language,
-            settings=config.free_media,
-            sample_rate=config.media.audio_sample_rate,
-        )
-        vo_info = probe_media(vo_path)
         meta_log = [
             {
-                "tts_provider": tts_meta["provider"],
-                "voice": tts_meta["voice"],
-                "fallback_used": tts_meta["fallback_used"],
+                "voiceover_source": vo_source,
+                "voiceover_duration_sec": master_vo_dur,
+                "scene_audio_durations_sec": {str(k): v for k, v in scene_audio_durations.items()},
+                "segments": tts_segments_meta,
                 "visual_providers": providers_used,
                 "attributions": attributions,
             }
@@ -296,8 +372,10 @@ def run(
             character_sheet_path=str(sheet_path),
             clips=sorted(clip_assets, key=lambda c: c.scene_id),
             voiceover_path=str(vo_path),
-            voiceover_duration_sec=vo_info["duration_sec"],
-            tts_model_used=f"{tts_meta['provider']}:{tts_meta['voice']}",
+            voiceover_duration_sec=master_vo_dur,
+            voiceover_source=vo_source,
+            scene_audio_durations_sec=scene_audio_durations,
+            tts_model_used=tts_model_label,
             video_model_used=",".join(dict.fromkeys(providers_used)),
             speech_metadata_used=meta_log,
             attributions=attributions,
@@ -376,6 +454,7 @@ def run(
         clips=sorted(clip_assets, key=lambda c: c.scene_id),
         voiceover_path=str(vo_path),
         voiceover_duration_sec=vo_info["duration_sec"],
+        voiceover_source="tts",
         tts_model_used=config.models.tts_model,
         video_model_used=config.models.video_model,
         speech_metadata_used=speech_meta,

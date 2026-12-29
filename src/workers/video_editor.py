@@ -74,7 +74,10 @@ def run(
 
     for clip in sorted(media_artifact.clips, key=lambda c: c.scene_id):
         scene = ordered_scenes.get(clip.scene_id)
-        target_dur = float(scene.duration_sec) if scene else float(clip.duration_sec)
+        # Audio-first sync: trust measured clip/scene audio duration from Stage 2 —
+        # NEVER overwrite back to script estimate (which caused the 42s vs 56s chop bug).
+        audio_dur = media_artifact.scene_audio_durations_sec.get(clip.scene_id)
+        target_dur = float(audio_dur) if audio_dur else float(clip.duration_sec)
         norm_clip = tmp_dir / f"norm_{clip.scene_id:02d}.mp4"
         vf_parts = [
             f"scale={w}:{h}:force_original_aspect_ratio=increase",
@@ -107,7 +110,7 @@ def run(
             )
         vf_parts.extend([
             "format=yuv420p",
-            f"tpad=stop_mode=clone:stop_duration={target_dur:.2f}",
+            f"tpad=stop_mode=clone:stop_duration={target_dur:.3f}",
         ])
         vf = ",".join(vf_parts)
         run_ffmpeg(
@@ -119,7 +122,7 @@ def run(
                 "-vf",
                 vf,
                 "-t",
-                f"{target_dur:.2f}",
+                f"{target_dur:.3f}",
                 "-an",
                 "-c:v",
                 "libx264",
@@ -144,7 +147,7 @@ def run(
             )
         cursor += target_dur
 
-    total_duration = round(cursor, 2)
+    total_duration = round(max(cursor, float(media_artifact.voiceover_duration_sec)), 3)
 
     # Step 2: Concatenate normalized video clips in exact order
     concat_list.write_text(
