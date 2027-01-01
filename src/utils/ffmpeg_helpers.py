@@ -117,11 +117,15 @@ def probe_media(path: Path) -> dict[str, Any]:
         if len(num_den) == 2 and float(num_den[1]) != 0:
             fps = round(float(num_den[0]) / float(num_den[1]), 2)
     duration = float(fmt.get("duration") or (v_stream or a_stream or {}).get("duration") or 0.0)
+    v_dur = float((v_stream or {}).get("duration") or duration or 0.0)
+    a_dur = float((a_stream or {}).get("duration") or duration or 0.0) if a_stream else 0.0
     return {
         "width": int(v_stream.get("width", 0)) if v_stream else 0,
         "height": int(v_stream.get("height", 0)) if v_stream else 0,
         "fps": fps,
         "duration_sec": round(duration, 3),
+        "video_duration_sec": round(v_dur, 3),
+        "audio_duration_sec": round(a_dur, 3),
         "has_video": v_stream is not None,
         "has_audio": a_stream is not None,
         "video_codec": v_stream.get("codec_name") if v_stream else None,
@@ -131,7 +135,7 @@ def probe_media(path: Path) -> dict[str, Any]:
 
 
 def measure_loudness_lufs(path: Path) -> float | None:
-    """Measure integrated loudness (LUFS) using FFmpeg ebur128 filter."""
+    """Measure genuine integrated loudness (LUFS) via FFmpeg loudnorm JSON (fallback ebur128)."""
     cmd = [
         "ffmpeg",
         "-hide_banner",
@@ -139,16 +143,79 @@ def measure_loudness_lufs(path: Path) -> float | None:
         "-i",
         str(path),
         "-af",
-        "ebur128=framelog=verbose",
+        "loudnorm=I=-14:TP=-1.5:LRA=11:print_format=json",
         "-f",
         "null",
         "-",
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
-    matches = re.findall(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", proc.stderr)
-    if matches:
-        return float(matches[-1])
-    return None
+    json_match = re.search(r"\{\s*\"input_i\".*?\}", proc.stderr, flags=re.DOTALL)
+    if json_match:
+        try:
+            parsed = json.loads(json_match.group(0))
+            val = float(parsed["input_i"])
+            if -70.0 < val < 5.0:
+                return round(val, 2)
+        except Exception:
+            pass
+    # Fallback to ebur128
+    cmd2 = [
+        "ffmpeg", "-hide_banner", "-nostats", "-i", str(path),
+        "-af", "ebur128=framelog=verbose", "-f", "null", "-",
+    ]
+    proc2 = subprocess.run(cmd2, capture_output=True, text=True, timeout=60, check=False)
+    matches = re.findall(r"I:\s*(-?\d+(?:\.\d+)?)\s*LUFS", proc2.stderr)
+    return float(matches[-1]) if matches else None
+
+
+def measure_volume_detect(path: Path) -> dict[str, float | None]:
+    """Run FFmpeg volumedetect and return mean_volume_db and max_volume_db."""
+    cmd = [
+        "ffmpeg", "-hide_banner", "-nostats", "-i", str(path),
+        "-af", "volumedetect", "-f", "null", "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+    mean_m = re.search(r"mean_volume:\s*(-?\d+(?:\.\d+)?|-inf)\s*dB", proc.stderr)
+    max_m = re.search(r"max_volume:\s*(-?\d+(?:\.\d+)?|-inf)\s*dB", proc.stderr)
+    def _parse(m: re.Match[str] | None) -> float | None:
+        if not m:
+            return None
+        tok = m.group(1)
+        return -99.0 if tok == "-inf" else float(tok)
+    return {"mean_volume_db": _parse(mean_m), "max_volume_db": _parse(max_m)}
+
+
+def compute_motion_delta(video_path: Path, sample_interval_sec: float = 0.75) -> float:
+    """Sample grayscale frames across the center character safe zone and compute mean pixel delta.
+
+    Static slideshows yield values near 0.0; genuine articulated animation yields clear delta > 1.0.
+    """
+    import numpy as np
+
+    sample_w, sample_h = 180, 320
+    fps_expr = f"fps=1/{max(sample_interval_sec, 0.25):.3f}"
+    cmd = [
+        "ffmpeg", "-hide_banner", "-loglevel", "error",
+        "-i", str(video_path),
+        "-vf", f"{fps_expr},scale={sample_w}:{sample_h},format=gray",
+        "-f", "rawvideo", "-pix_fmt", "gray", "-",
+    ]
+    proc = subprocess.run(cmd, capture_output=True, timeout=60, check=False)
+    if proc.returncode != 0 or not proc.stdout:
+        return 0.0
+    frame_bytes = sample_w * sample_h
+    n_frames = len(proc.stdout) // frame_bytes
+    if n_frames < 2:
+        return 0.0
+    arr = np.frombuffer(proc.stdout[: n_frames * frame_bytes], dtype=np.uint8).reshape(
+        (n_frames, sample_h, sample_w)
+    ).astype(np.float32)
+    # Focus on center character region (exclude outer edges & bottom subtitle bar)
+    y0, y1 = int(sample_h * 0.16), int(sample_h * 0.72)
+    x0, x1 = int(sample_w * 0.15), int(sample_w * 0.85)
+    roi = arr[:, y0:y1, x0:x1]
+    deltas = np.abs(np.diff(roi, axis=0))
+    return round(float(np.mean(deltas)), 3)
 
 
 def _escape_drawtext(text: str) -> str:

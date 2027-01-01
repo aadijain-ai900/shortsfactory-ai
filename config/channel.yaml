@@ -1,16 +1,16 @@
 # ShortsFactory AI — Central Channel & Pipeline Configuration
 # Edit values here without modifying Python code.
 #
-# DEFAULT: Strict zero-cost mode (cost_mode: "free", daily_budget_usd: 0.00).
+# DEFAULT: Strict zero-cost genuine anime animation mode (cost_mode: "free", ₹0 hard guard).
 # Set cost_mode: "paid" (or env COST_MODE=paid) ONLY to opt in to billed Gemini media APIs.
 
 channel:
-  name: "ShortsFactory AI — Horror & Mystery"
+  name: "ShortsFactory AI — Hindi Anime Horror & Mystery"
   cost_mode: "free"  # "free" (default, ₹0 hard guard) | "paid" (strictly opt-in)
   timezone: "Asia/Kolkata"
   daily_run_time: "09:00"
   language: "hi"  # Supported: "hi", "en", "hi-en"
-  niche: "Dark atmospheric horror & mystery stories"
+  niche: "Hindi anime-style horror & mystery stories"
   target_duration_sec: 42
   min_duration_sec: 30
   max_duration_sec: 55
@@ -22,15 +22,33 @@ channel:
   videos_per_day: 1
   daily_budget_usd: 0.00  # Hard-enforced to 0.00 when cost_mode == "free"
   category_id: "24"  # Entertainment
+  topic_dedup_days: 60
   default_tags:
     - "shorts"
     - "hindi horror"
+    - "anime horror"
     - "mystery"
     - "horror story"
     - "shortsfactory"
 
+animation:
+  # "auto" -> Blender headless (.blend) if installed & rig exists, else CPU-safe 2D skeletal rig
+  engine: "auto"  # auto | blender | rig_2d
+  strict_genuine_animation: true  # Hard-ban static slideshows & stock photo Ken Burns zoom in live mode
+  allow_stock_photos: false       # Never use Unsplash/Pixabay/Pexels photo zoom in live animation mode
+  render_fps: 12                  # Anime "on twos" native cadence
+  output_fps: 30                  # Cleanly upscaled output stream
+  blender_width: 720              # Rendered at 720x1280 then Lanczos upscaled to 1080x1920
+  blender_height: 1280
+  min_motion_delta: 0.8           # Mean localized pixel delta across sampled frames (anti-slideshow gate)
+  assets_characters_dir: "assets/characters"
+  assets_sfx_dir: "assets/sfx"
+  assets_bgm_dir: "assets/bgm"
+  default_character: "aarav"
+  default_environment: "sleeper_coach"
+
 media:
-  # Leave null/empty to auto-detect Noto Sans Devanagari Bold (with FreeSansBold fallback).
+  # Leave null/empty to auto-detect Noto Sans Devanagari Bold
   font_path: null
   caption_font_size: 62
   # Central 4:5 Shorts safe zone on 1080x1920 canvas
@@ -40,55 +58,65 @@ media:
   target_lufs: -14.0
   true_peak_db: -1.5
   lra: 11.0
-  bgm_volume: 0.16
-  max_parallel_clips: 1  # Sequential (1) or bounded parallel (2)
+  bgm_volume: 0.22
+  sfx_volume: 0.65
+  transition_sec: 0.35
+  max_parallel_clips: 1
   audio_sample_rate: 48000
   video_crf: 21
-  # Cinematic horror grading applied in Stage 3 FFmpeg assembly
   horror_grade_enabled: true
-  ken_burns_enabled: true
+  ken_burns_enabled: false        # Disabled for genuinely animated clips (camera moves live inside rig engine)
   vignette_enabled: true
   film_grain_enabled: true
   flicker_enabled: true
 
 free_media:
   # Free TTS (zero API key required; per-scene audio-first synthesis)
-  tts_provider: "edge_tts"  # primary: edge-tts (dynamic hi-IN voice lookup), fallback: gTTS
+  tts_provider: "edge_tts"
+  tts_max_attempts: 3
+  tts_strict_edge_in_live: false  # Log LOUD warning if gTTS fallback ever fires; set true to hard-fail
   edge_tts_locale: "hi-IN"
   edge_tts_preferred_voices:
     - "hi-IN-MadhurNeural"
     - "hi-IN-SwaraNeural"
-  edge_tts_rate: "-4%"
-  edge_tts_pitch: "-6Hz"
-  scene_pause_sec: 0.25  # Natural breathing pause appended after each scene voiceover
+  edge_tts_rate: "-2%"
+  edge_tts_pitch: "-3Hz"
+  scene_pause_sec: 0.20           # Exact audio_duration + 0.2s breathing pause
   custom_audio_dir: "assets/audio"  # Optional manual override: voiceover.mp3 or voiceover.wav
-  # Speaker role -> voice / rate / pitch mapping for dramatic Hindi pacing
+  # Speaker role -> voice / rate / pitch mapping (synced with docs/CHARACTER_BIBLE.md)
   speaker_profiles:
-    narrator:
-      preferred_voices:
-        - "hi-IN-MadhurNeural"
-        - "hi-IN-SwaraNeural"
-      rate: "-4%"
-      pitch: "-6Hz"
-    character_a:
-      preferred_voices:
-        - "hi-IN-SwaraNeural"
-        - "hi-IN-MadhurNeural"
+    aarav:
+      preferred_voices: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
       rate: "+4%"
-      pitch: "+4Hz"
+      pitch: "+0Hz"
+      panic_rate: "+10%"
+      panic_pitch: "+2Hz"
+    buzurg_tt:
+      preferred_voices: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
+      rate: "-10%"
+      pitch: "-6Hz"
+    shadow_entity:
+      preferred_voices: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
+      rate: "-16%"
+      pitch: "-10Hz"
+    narrator:
+      preferred_voices: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
+      rate: "-2%"
+      pitch: "-3Hz"
+    female_lead:
+      preferred_voices: ["hi-IN-SwaraNeural", "hi-IN-MadhurNeural"]
+      rate: "+0%"
+      pitch: "+0Hz"
+    # Backwards-compatible aliases
+    character_a:
+      preferred_voices: ["hi-IN-SwaraNeural", "hi-IN-MadhurNeural"]
+      rate: "+4%"
+      pitch: "+2Hz"
     character_b:
-      preferred_voices:
-        - "hi-IN-MadhurNeural"
-        - "hi-IN-SwaraNeural"
-      rate: "-12%"
-      pitch: "-12Hz"
-  # Free stock visuals priority:
-  #   1. Scene-numbered local override in assets/backgrounds/ (scene_01.mp4, scene_02.png, etc.)
-  #   2. Unsplash API (primary remote, UNSPLASH_ACCESS_KEY, Authorization: Client-ID <key>)
-  #   3. Pixabay API (optional secondary, PIXABAY_API_KEY)
-  #   4. Pexels API (optional secondary, PEXELS_API_KEY)
-  #   5. Generic local royalty-free files in assets/backgrounds/
-  #   6. Procedural dark atmospheric FFmpeg clips
+      preferred_voices: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
+      rate: "-10%"
+      pitch: "-6Hz"
+  # Legacy stock config kept strictly opt-in (UNUSED when animation.strict_genuine_animation == true)
   stock_primary: "unsplash"
   stock_secondary:
     - "pixabay"
@@ -98,16 +126,21 @@ free_media:
     - "dark foggy forest night"
     - "abandoned corridor shadow"
     - "dark train window rain night"
-    - "mysterious fog streetlamp night"
-    - "empty hallway eerie lighting"
-    - "misty night moon silhouettes"
 
 # Active 2026 Gemini models (NEVER use veo-3.1-*, legacy imagen-*, or gemini-4-argon)
 models:
-  # Free-tier Google AI Studio text model (used in both free & paid modes; 429/504 handled cleanly)
-  text_model: "gemini-3.8-flash"          # Swappable: gemini-3.5-flash-lite | gemini-3.6-flash
-  text_thinking_budget: 0                 # 0 disables thinking for fast JSON; set -1 for auto
-  text_timeout_ms: 90000                  # 90s per-request HTTP timeout
+  # Primary free-tier Google AI Studio text model
+  text_model: "gemini-3.8-flash"
+  # Ordered free-tier fallback chain discovered via models.list() (every entry passes zero-spend guard)
+  fallback_text_models:
+    - "gemini-3.6-flash"
+    - "gemini-3.5-flash"
+    - "gemini-3.5-flash-lite"
+    - "gemini-2.5-flash"
+    - "gemini-2.5-flash-lite"
+  text_thinking_budget: 0                 # 0 disables hidden thinking tokens for fast JSON
+  text_timeout_ms: 75000                  # 75s per-request HTTP timeout (prevents CI hangs)
+  use_strict_response_schema: false       # Prefer JSON mode + explicit field names + alias normalizer to avoid 504s
   # Paid media models below are HARD-BLOCKED whenever cost_mode == "free":
   video_model: "gemini-omni-1.2-flash"    # Opt-in paid only (blocked in free mode)
   tts_model: "gemini-3.8-flash-tts"       # Opt-in paid only (blocked in free mode)
@@ -126,13 +159,13 @@ pricing:
 retries:
   transient_max_attempts: 3
   transient_base_delay_sec: 1.5
-  gemini_max_attempts: 3
+  gemini_max_attempts: 2                  # 2 quick bounded attempts per model before switching fallback
   gemini_retry_delays_sec:
-    - 5.0
-    - 15.0
-  gemini_retry_jitter_sec: 1.5
-  free_tier_429_max_attempts: 3
-  free_tier_429_base_delay_sec: 5.0
+    - 3.0
+    - 7.0
+  gemini_retry_jitter_sec: 1.2
+  free_tier_429_max_attempts: 2
+  free_tier_429_base_delay_sec: 3.0
   schema_repair_max_attempts: 2
 
 youtube:
@@ -164,5 +197,10 @@ paid_only_model_prefixes:
   - "gemini-3.8-flash-lite-tts"
   - "gemini-3-pro-image"
   - "gemini-3.1-pro"
+  - "gemini-2.5-flash-image"
+  - "gemini-3.1-flash-image"
+  - "gemini-3.1-flash-lite-image"
   - "gemini-4-carbon"
   - "gemini-4-neon"
+  - "veo-"
+  - "imagen-"

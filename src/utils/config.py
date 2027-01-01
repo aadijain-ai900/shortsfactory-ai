@@ -46,6 +46,16 @@ def get_runs_dir() -> Path:
     return path
 
 
+def get_state_dir() -> Path:
+    """Return tracked persistent state directory (daily_lock.json & topic_history.json)."""
+    override = os.environ.get("SHORTSFACTORY_STATE_DIR")
+    path = Path(override) if override else (REPO_ROOT / "state")
+    if not path.is_absolute():
+        path = REPO_ROOT / path
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def validate_run_id(run_id: str) -> str:
     """Prevent path traversal by restricting run IDs to safe characters."""
     if run_id == "_sample_dry_run":
@@ -56,7 +66,7 @@ def validate_run_id(run_id: str) -> str:
 
 
 def load_channel_config(path: Path | None = None) -> ChannelConfig:
-    """Load and validate config/channel.yaml, apply COST_MODE env, and reject banned models."""
+    """Load and validate config/channel.yaml, apply env overrides, and reject banned models."""
     cfg_path = path or DEFAULT_CHANNEL_YAML
     raw: dict[str, Any] = {}
     if cfg_path.exists():
@@ -70,6 +80,11 @@ def load_channel_config(path: Path | None = None) -> ChannelConfig:
             raw["channel"]["cost_mode"] = env_cost_mode
             if env_cost_mode == "free":
                 raw["channel"]["daily_budget_usd"] = 0.0
+    env_strict_anim = os.environ.get("STRICT_GENUINE_ANIMATION", "").strip().lower()
+    if env_strict_anim in ("1", "true", "yes", "0", "false", "no"):
+        raw.setdefault("animation", {})
+        if isinstance(raw["animation"], dict):
+            raw["animation"]["strict_genuine_animation"] = env_strict_anim in ("1", "true", "yes")
     cfg = ChannelConfig.model_validate(raw)
     cfg.assert_no_banned_models()
     return cfg

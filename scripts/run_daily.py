@@ -55,11 +55,25 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="RFC3339 timestamp for SCHEDULED publish mode (e.g. 2026-12-28T09:00:00+05:30).",
     )
+    parser.add_argument(
+        "--force-run",
+        action="store_true",
+        help="Override IST daily lock (state/daily_lock.json) for manual retries.",
+    )
+    parser.add_argument(
+        "--no-mock-fallback",
+        action="store_true",
+        help="Refuse mock mode or silent mock fallbacks; fail loudly (exit 1) on errors.",
+    )
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    if args.no_mock_fallback and not args.live:
+        print("ERROR: --no-mock-fallback requires --live (refusing mock run).", file=sys.stderr)
+        return 1
+
     env_dry = os.environ.get("DRY_RUN", "").lower() in ("1", "true", "yes")
     mock = True if args.sample else (args.mock or (not args.live and env_dry) or (not args.live))
     if args.live and not args.sample:
@@ -82,6 +96,8 @@ def main() -> int:
         publish_mode=publish_mode,
         auto_approve=auto_approve,
         scheduled_publish_at=args.scheduled_at,
+        force_run=args.force_run,
+        no_mock_fallback=args.no_mock_fallback,
     )
 
     print(f"Run ID:        {state.run_id}")

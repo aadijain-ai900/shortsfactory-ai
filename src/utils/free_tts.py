@@ -1,13 +1,23 @@
-"""Free zero-cost Hindi/English voiceover synthesis using edge-tts (multi-voice per-scene) with gTTS fallback."""
+"""Free zero-cost Hindi/English voiceover synthesis using edge-tts (multi-voice per-scene),
+retries, optional gTTS fallback, and 12 fps RMS mouth-openness lip-sync envelope extraction.
+"""
 
 from __future__ import annotations
 
 import asyncio
+import json
+import logging
+import time
+import wave
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from src.schemas.artifacts import FreeMediaSettings
 from src.utils.ffmpeg_helpers import probe_media, run_ffmpeg
+
+logger = logging.getLogger(__name__)
 
 
 async def _list_edge_voices_async() -> list[dict[str, Any]]:
@@ -41,7 +51,6 @@ def select_edge_tts_voice(
     if matching_names:
         return matching_names[0]
 
-    # Language-prefix fallback (e.g., "hi" matches any Hindi voice)
     lang_prefix = locale_l.split("-")[0]
     for v in voices:
         short = str(v.get("ShortName", ""))
@@ -55,19 +64,26 @@ def resolve_speaker_profile(
     speaker: str,
     language: str,
     settings: FreeMediaSettings,
+    emotion: str = "",
 ) -> tuple[list[str], str, str]:
-    """Return (preferred_voices, rate, pitch) for a scene speaker role."""
+    """Return (preferred_voices, rate, pitch) for a scene speaker role & emotion."""
     role = (speaker or "narrator").strip().lower()
     profile = settings.speaker_profiles.get(role) or settings.speaker_profiles.get("narrator") or {}
     if language == "en":
-        if role == "character_a":
+        if role in ("female_lead", "character_a"):
             preferred = ["en-IN-NeerjaNeural", "en-IN-PrabhatNeural"]
         else:
             preferred = ["en-IN-PrabhatNeural", "en-IN-NeerjaNeural"]
     else:
         preferred = list(profile.get("preferred_voices") or settings.edge_tts_preferred_voices)
-    rate = str(profile.get("rate") or settings.edge_tts_rate)
-    pitch = str(profile.get("pitch") or settings.edge_tts_pitch)
+
+    is_panic = any(tok in (emotion or "").lower() for tok in ("panic", "scream", "terror", "fear"))
+    if is_panic and profile.get("panic_rate"):
+        rate = str(profile["panic_rate"])
+        pitch = str(profile.get("panic_pitch") or profile.get("pitch") or settings.edge_tts_pitch)
+    else:
+        rate = str(profile.get("rate") or settings.edge_tts_rate)
+        pitch = str(profile.get("pitch") or settings.edge_tts_pitch)
     return preferred, rate, pitch
 
 
@@ -75,8 +91,8 @@ async def _save_edge_tts_async(
     text: str,
     voice: str,
     output_mp3: Path,
-    rate: str = "-4%",
-    pitch: str = "-6Hz",
+    rate: str = "-2%",
+    pitch: str = "-3Hz",
 ) -> Path:
     import edge_tts
 
@@ -92,12 +108,7 @@ def _convert_audio_to_wav(
     pad_sec: float = 0.0,
 ) -> Path:
     output_wav.parent.mkdir(parents=True, exist_ok=True)
-    cmd = [
-        "ffmpeg",
-        "-y",
-        "-i",
-        str(input_audio),
-    ]
+    cmd = ["ffmpeg", "-y", "-i", str(input_audio)]
     if pad_sec > 0.0:
         cmd.extend(["-af", f"apad=pad_dur={pad_sec:.3f}"])
     cmd.extend([
@@ -121,6 +132,70 @@ def _synthesize_gtts(text: str, lang: str, output_mp3: Path) -> Path:
     output_mp3.parent.mkdir(parents=True, exist_ok=True)
     tts.save(str(output_mp3))
     return output_mp3
+
+
+def extract_lipsync_envelope(
+    wav_path: Path,
+    *,
+    fps: int = 12,
+    output_json: Path | None = None,
+) -> list[float]:
+    """Compute normalized RMS mouth-openness envelope [0.0..1.0] per frame at `fps`."""
+    with wave.open(str(wav_path), "rb") as wf:
+        sample_rate = wf.getframerate()
+        n_channels = wf.getnchannels()
+        samp_width = wf.getsampwidth()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+
+    if samp_width == 2:
+        data = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif samp_width == 4:
+        data = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        data = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
+
+    if n_channels > 1 and data.size:
+        data = data.reshape(-1, n_channels).mean(axis=1)
+
+    if data.size == 0 or sample_rate <= 0:
+        env = [0.0]
+    else:
+        hop = max(int(round(sample_rate / float(fps))), 1)
+        rms_vals: list[float] = []
+        for start in range(0, data.size, hop):
+            chunk = data[start : start + hop]
+            if chunk.size == 0:
+                continue
+            rms = float(np.sqrt(np.mean(chunk * chunk)))
+            rms_vals.append(rms)
+        if not rms_vals:
+            env = [0.0]
+        else:
+            arr = np.asarray(rms_vals, dtype=np.float32)
+            # Robust normalization against 96th percentile so isolated pops don't crush lip-sync
+            ref = float(np.percentile(arr, 96)) if arr.size >= 4 else float(np.max(arr))
+            if ref < 1e-4:
+                env = [0.0] * len(rms_vals)
+            else:
+                norm = np.clip((arr - ref * 0.06) / (ref * 0.94), 0.0, 1.0)
+                # Subtle 3-tap temporal smoothing so mouth doesn't strobe violently
+                if norm.size >= 3:
+                    kernel = np.array([0.2, 0.6, 0.2], dtype=np.float32)
+                    norm = np.convolve(norm, kernel, mode="same")
+                env = [round(float(v), 3) for v in norm]
+
+    if output_json is not None:
+        output_json.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "wav_path": str(wav_path),
+            "fps": fps,
+            "frames": len(env),
+            "values": env,
+        }
+        output_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    return env
 
 
 def find_manual_voiceover(custom_audio_dir: Path | None) -> Path | None:
@@ -174,10 +249,12 @@ def synthesize_free_voiceover(
     settings: FreeMediaSettings,
     sample_rate: int = 48000,
     speaker: str = "narrator",
+    emotion: str = "",
     pad_sec: float = 0.0,
     available_voices: list[dict[str, Any]] | None = None,
+    strict_edge: bool = False,
 ) -> dict[str, Any]:
-    """Generate zero-cost narration WAV via edge-tts (speaker profile + dynamic lookup) with gTTS fallback."""
+    """Generate zero-cost narration WAV via edge-tts (with retries + speaker profile) and optional gTTS fallback."""
     clean_text = text.strip()
     if not clean_text:
         raise ValueError("Cannot synthesize empty voiceover text.")
@@ -185,45 +262,66 @@ def synthesize_free_voiceover(
     output_wav.parent.mkdir(parents=True, exist_ok=True)
     tmp_mp3 = output_wav.with_suffix(".tmp.mp3")
     locale = "en-IN" if language == "en" else settings.edge_tts_locale
-    preferred, rate, pitch = resolve_speaker_profile(speaker, language, settings)
+    preferred, rate, pitch = resolve_speaker_profile(speaker, language, settings, emotion=emotion)
+    max_attempts = max(int(settings.tts_max_attempts), 1)
+    edge_err = ""
 
     if settings.tts_provider == "edge_tts":
-        try:
-            voice = select_edge_tts_voice(
-                locale=locale,
-                preferred_voices=preferred,
-                available_voices=available_voices,
-            )
-            asyncio.run(
-                _save_edge_tts_async(
-                    text=clean_text,
-                    voice=voice,
-                    output_mp3=tmp_mp3,
-                    rate=rate,
-                    pitch=pitch,
+        for attempt in range(1, max_attempts + 1):
+            try:
+                voice = select_edge_tts_voice(
+                    locale=locale,
+                    preferred_voices=preferred,
+                    available_voices=available_voices,
                 )
-            )
-            if tmp_mp3.exists() and tmp_mp3.stat().st_size > 0:
-                _convert_audio_to_wav(tmp_mp3, output_wav, sample_rate=sample_rate, pad_sec=pad_sec)
-                tmp_mp3.unlink(missing_ok=True)
-                return {
-                    "provider": "edge_tts",
-                    "voice": voice,
-                    "speaker": speaker,
-                    "rate": rate,
-                    "pitch": pitch,
-                    "fallback_used": False,
-                    "output_wav": str(output_wav),
-                    "cost_usd": 0.0,
-                }
-        except Exception as exc:
-            edge_err = f"{type(exc).__name__}: {exc}"
-        else:
-            edge_err = "edge-tts produced empty audio file"
+                asyncio.run(
+                    _save_edge_tts_async(
+                        text=clean_text,
+                        voice=voice,
+                        output_mp3=tmp_mp3,
+                        rate=rate,
+                        pitch=pitch,
+                    )
+                )
+                if tmp_mp3.exists() and tmp_mp3.stat().st_size > 0:
+                    _convert_audio_to_wav(tmp_mp3, output_wav, sample_rate=sample_rate, pad_sec=pad_sec)
+                    tmp_mp3.unlink(missing_ok=True)
+                    return {
+                        "provider": "edge_tts",
+                        "voice": voice,
+                        "speaker": speaker,
+                        "emotion": emotion,
+                        "rate": rate,
+                        "pitch": pitch,
+                        "attempts": attempt,
+                        "fallback_used": False,
+                        "output_wav": str(output_wav),
+                        "cost_usd": 0.0,
+                    }
+                edge_err = "edge-tts produced empty audio file"
+            except Exception as exc:
+                edge_err = f"{type(exc).__name__}: {exc}"
+            if attempt < max_attempts:
+                logger.warning(
+                    "edge-tts attempt %d/%d failed for speaker=%s (%s); retrying...",
+                    attempt, max_attempts, speaker, edge_err[:180],
+                )
+                time.sleep(1.5 * attempt)
     else:
         edge_err = "edge-tts skipped by config"
 
-    # Graceful free fallback: gTTS
+    if strict_edge or settings.tts_strict_edge_in_live:
+        raise RuntimeError(
+            f"edge-tts failed after {max_attempts} attempt(s) for speaker='{speaker}' "
+            f"(strict_edge enabled, refusing silent gTTS fallback): {edge_err}"
+        )
+
+    logger.warning(
+        "LOUD WARNING: edge-tts failed (%s); falling back to gTTS for speaker='%s'. "
+        "Voice expressiveness will be degraded.",
+        edge_err[:200],
+        speaker,
+    )
     _synthesize_gtts(clean_text, lang=language, output_mp3=tmp_mp3)
     _convert_audio_to_wav(tmp_mp3, output_wav, sample_rate=sample_rate, pad_sec=pad_sec)
     tmp_mp3.unlink(missing_ok=True)
@@ -231,8 +329,10 @@ def synthesize_free_voiceover(
         "provider": "gtts",
         "voice": "gTTS-" + ("en" if language == "en" else "hi"),
         "speaker": speaker,
+        "emotion": emotion,
         "rate": "default",
         "pitch": "default",
+        "attempts": max_attempts,
         "fallback_used": True,
         "edge_tts_error": edge_err,
         "output_wav": str(output_wav),
@@ -279,14 +379,13 @@ def synthesize_free_voiceover_scenes(
     language: str,
     settings: FreeMediaSettings,
     sample_rate: int = 48000,
+    lipsync_fps: int = 12,
+    strict_edge: bool = False,
 ) -> dict[str, Any]:
-    """Audio-first per-scene synthesis with multi-voice speaker mapping and breathing pauses.
-
-    Synthesizes each scene separately, pads `settings.scene_pause_sec`, measures each scene
-    WAV via ffprobe, and concatenates them into `master_wav`. Never warps or trims speech.
+    """Audio-first per-scene synthesis with multi-voice speaker mapping, breathing pauses,
+    and 12 fps RMS mouth-openness lip-sync envelope JSON per scene.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
-    # Fetch available edge-tts voices ONCE per run (avoids redundant network calls)
     available_voices: list[dict[str, Any]] | None = None
     if settings.tts_provider == "edge_tts":
         try:
@@ -297,6 +396,7 @@ def synthesize_free_voiceover_scenes(
     pause = float(settings.scene_pause_sec)
     scene_wavs: list[Path] = []
     scene_durations: dict[int, float] = {}
+    scene_envelopes: dict[int, str] = {}
     segments_meta: list[dict[str, Any]] = []
     voices_used: list[str] = []
     any_fallback = False
@@ -305,9 +405,10 @@ def synthesize_free_voiceover_scenes(
         sid = int(scene["scene_id"])
         text = str(scene["text"]).strip()
         speaker = str(scene.get("speaker") or "narrator")
-        # Small breathing pause after every scene except optionally still kept tiny on last
-        pad = pause if idx < len(scenes) - 1 else min(pause, 0.25)
+        emotion = str(scene.get("emotion") or "")
+        pad = pause if idx < len(scenes) - 1 else min(pause, 0.20)
         scene_wav = output_dir / f"scene_{sid:02d}_vo.wav"
+        env_json = output_dir / f"scene_{sid:02d}_lipsync.json"
         meta = synthesize_free_voiceover(
             text=text,
             output_wav=scene_wav,
@@ -315,14 +416,19 @@ def synthesize_free_voiceover_scenes(
             settings=settings,
             sample_rate=sample_rate,
             speaker=speaker,
+            emotion=emotion,
             pad_sec=pad,
             available_voices=available_voices,
+            strict_edge=strict_edge,
         )
         dur = round(float(probe_media(scene_wav)["duration_sec"]), 3)
+        extract_lipsync_envelope(scene_wav, fps=lipsync_fps, output_json=env_json)
         scene_wavs.append(scene_wav)
         scene_durations[sid] = dur
+        scene_envelopes[sid] = str(env_json)
         meta["scene_id"] = sid
         meta["duration_sec"] = dur
+        meta["lipsync_json"] = str(env_json)
         segments_meta.append(meta)
         voices_used.append(f"{meta['provider']}:{meta['voice']}")
         if meta.get("fallback_used"):
@@ -338,6 +444,7 @@ def synthesize_free_voiceover_scenes(
         "voiceover_duration_sec": master_dur,
         "scene_wavs": [str(p) for p in scene_wavs],
         "scene_durations_sec": scene_durations,
+        "scene_envelopes": scene_envelopes,
         "segments_meta": segments_meta,
         "cost_usd": 0.0,
     }

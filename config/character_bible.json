@@ -1,43 +1,71 @@
 {
-  "bible_version": "1.0.0",
-  "studio_style": "3D stylized cinematic animated horror-mystery, Pixar-meets-dark-noir lighting, cool teal shadows (#0B2430), warm amber practical lights (#E89B3C), subtle film grain, dramatic chiaroscuro rim lighting, vertical 9:16 framing with clean central 4:5 composition.",
-  "negative_prompt": "realistic gore, graphic violence, text watermarks, extra limbs, distorted hands, flat lighting, bright cartoon daylight, copyrighted logos or characters",
+  "bible_version": "2.0.0",
+  "studio_style": "Dark cel-shaded anime horror-mystery, crisp dark ink outlines (#070A10), Deep Navy (#0B1320) shadows, Cool Teal (#1F4E5F) rim light, Lantern Amber (#E8A838) practical light, Pale Skin Highlight (#E9D4C0), Dread Accent (#8B1E24), vertical 9:16 with clean central 4:5 composition.",
+  "negative_prompt": "realistic gore, graphic violence, text watermarks, extra limbs, distorted hands, flat lighting, bright cartoon daylight, copyrighted logos or characters, static photo slideshow, stock photo zoom",
   "active_series": {
     "series_name": "Rat ka Safar",
-    "total_parts": 3,
+    "total_parts": 6,
     "completed_parts": 0,
-    "logline": "A midnight sleeper train passenger notices Coach S-7 keeps repeating the same 1:15 AM stop — and his own reflection is moving a second behind him."
+    "logline": "A midnight sleeper train passenger notices Coach S-7 keeps repeating the same 1:15 AM stop — and the elderly TT warns him never to answer the shadow outside the glass."
   },
   "characters": [
     {
       "id": "aarav",
       "name": "Aarav",
       "role": "protagonist",
-      "appearance": "Mid-20s Indian man, stylized 3D proportions, tousled dark hair, subtle tired eyes, wearing an olive-charcoal utility jacket over a muted grey crewneck, worn leather wristwatch showing 1:15.",
-      "voice_speaker": "narrator_aarav",
-      "default_voice_style": "quiet tense Hindi storytelling, measured suspense pacing, slight breathiness on cliffhangers",
-      "reference_sheet_path": null
+      "appearance": "21yo Indian student/commuter, messy dark charcoal hair (#1B1F2A), mustard-ochre faded overshirt (#9E7630) over dark grey undershirt (#2E3440), black shoulder bag (#14171D), silver wristwatch stuck at 1:15.",
+      "voice_speaker": "aarav",
+      "default_voice_style": "natural everyday Hindi, slightly tense, crisp pacing",
+      "reference_sheet_path": "assets/characters/aarav/rig_2d/rig.json"
     },
     {
-      "id": "reflection_entity",
-      "name": "Coach S-7 Reflection",
+      "id": "buzurg_tt",
+      "name": "Buzurg TT",
+      "role": "mentor_warning",
+      "appearance": "Elderly railway TT, tall slightly stooped silhouette, white-streaked moustache and brows (#C7CCD1), weathered navy coat (#1A2538), brass buttons (#B59449), vintage peaked cap, glowing antique brass lantern (#FFB74D).",
+      "voice_speaker": "buzurg_tt",
+      "default_voice_style": "slow gravelly eerie warning, hushed authority",
+      "reference_sheet_path": "assets/characters/buzurg_tt/rig_2d/rig.json"
+    },
+    {
+      "id": "shadow_entity",
+      "name": "Shadow Entity",
       "role": "antagonist_mystery",
-      "appearance": "Mirror double of Aarav seen only inside train windows and dark steel doors, wearing the exact olive-charcoal jacket, unnaturally still posture, faint teal rim-light halo, subtle head tilt.",
-      "voice_speaker": "whisper_echo",
+      "appearance": "Elongated obsidian silhouette (#05070B), cold spectral teal rim (#2D7D8A), faint pale white eye slits (#D8F3F7), unnaturally still head tilt.",
+      "voice_speaker": "shadow_entity",
       "default_voice_style": "low hushed whisper, eerie stillness, slow cadence",
+      "reference_sheet_path": "assets/characters/shadow_entity/rig_2d/rig.json"
+    },
+    {
+      "id": "female_lead",
+      "name": "Meera",
+      "role": "secondary_role",
+      "appearance": "Young Indian commuter wearing a dark indigo shawl and subtle rim lighting.",
+      "voice_speaker": "female_lead",
+      "default_voice_style": "soft anxious Hindi whisper",
       "reference_sheet_path": null
     }
   ],
   "environments": [
     {
-      "id": "coach_s7_midnight",
+      "id": "sleeper_coach",
       "name": "Sleeper Coach S-7",
-      "description": "Long empty Indian sleeper train corridor at 1:15 AM, flickering cool-teal fluorescent strip lights, scuffed blue berths, rain streaks racing diagonally down the dark windows, swinging brass door latch."
+      "description": "Empty Indian sleeper train coach at 1:15 AM, flickering cool-teal ceiling strips, dark blue berths, rain-streaked night windows."
     },
     {
-      "id": "abandoned_platform_7",
+      "id": "night_platform",
       "name": "Foggy Platform 7",
-      "description": "Deserted rural railway platform draped in low amber fog, single buzzing sodium lamp, rusted analog clock stuck at 1:15, distant silhouettes of banyan trees."
+      "description": "Deserted rural railway platform draped in low amber fog, single buzzing sodium lamp, rusted clock stuck at 1:15, silhouettes of banyan trees."
+    },
+    {
+      "id": "dim_corridor",
+      "name": "Dim Corridor",
+      "description": "Narrow metallic/concrete hallway receding into deep navy shadows, trembling steel latch door, flickering overhead strip light."
+    },
+    {
+      "id": "foggy_lane",
+      "name": "Foggy Night Lane",
+      "description": "Wet empty lane at night with amber streetlamp halo, angled utility poles, and layered rolling mist."
     }
   ]
 }

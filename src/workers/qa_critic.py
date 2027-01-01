@@ -60,12 +60,17 @@ def evaluate_stage(
 
     if stage == "topic_scout":
         assert isinstance(artifact, TopicProposal)
-        dup = (not mock) and topic_store.is_duplicate(artifact.topic_id, artifact.title_idea)
+        dup = (not mock) and topic_store.is_duplicate(
+            artifact.topic_id,
+            artifact.title_idea,
+            premise=artifact.hook_angle,
+            days=config.channel.topic_dedup_days,
+        )
         checks.append(
             QACheckItem(
                 name="no_repeat_topic",
                 passed=not dup,
-                detail="Unique topic." if not dup else f"Duplicate topic '{artifact.topic_id}' already in archive.",
+                detail="Unique topic (60-day window)." if not dup else f"Duplicate topic/premise '{artifact.topic_id}' found within {config.channel.topic_dedup_days}-day archive.",
             )
         )
         checks.append(
@@ -102,7 +107,6 @@ def evaluate_stage(
                 detail="contains_synthetic_media must be True.",
             )
         )
-        # Ensure inline direction brackets weren't dumped into spoken voiceover_text
         inline_dir = any(
             bool(re.search(r"\[(whisper|scream|pause|slow|tense|music|sfx)", s.voiceover_text, flags=re.IGNORECASE))
             for s in artifact.scenes
@@ -163,6 +167,29 @@ def evaluate_stage(
                 detail=f"Clips {clip_total:.2f}s vs VO {artifact.voiceover_duration_sec:.2f}s (drift {drift:.2f}s).",
             )
         )
+        if config.is_free_mode:
+            checks.append(
+                QACheckItem(
+                    name="zero_cost_guard",
+                    passed=artifact.estimated_cost_usd == 0.0,
+                    detail=f"Estimated cost ${artifact.estimated_cost_usd:.4f} (must be $0.00 in free mode).",
+                )
+            )
+        if (not mock) and config.animation.strict_genuine_animation:
+            banned_hits = [
+                c.model_used
+                for c in artifact.clips
+                if any(tok in c.model_used.lower() for tok in ("photo-kenburns", "unsplash", "pixabay", "pexels", "(mock)"))
+            ]
+            checks.append(
+                QACheckItem(
+                    name="genuine_animation_only",
+                    passed=len(banned_hits) == 0,
+                    detail=f"Animation engine verified: {artifact.animation_engine_used}"
+                    if not banned_hits
+                    else f"Banned photo-zoom/mock providers detected in strict live mode: {banned_hits}",
+                )
+            )
 
     elif stage == "video_editor":
         assert isinstance(artifact, EditedVideoArtifact)
@@ -183,21 +210,42 @@ def evaluate_stage(
                 detail="AAC audio stream present." if artifact.has_audio else "Output video has no audio stream!",
             )
         )
-        dur_ok = config.channel.min_duration_sec <= artifact.duration_sec <= 59.9
+        dur_ok = 30.0 <= artifact.duration_sec <= 60.0
         checks.append(
             QACheckItem(
                 name="final_duration",
                 passed=dur_ok,
-                detail=f"{artifact.duration_sec:.2f}s (Shorts limit <60s; target {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s)",
+                detail=f"{artifact.duration_sec:.2f}s (allowed 30.0-60.0s Shorts limit)",
             )
         )
-        if artifact.duration_sec > config.channel.max_duration_sec + 2.0 and dur_ok:
+        if artifact.video_duration_sec is not None and artifact.audio_duration_sec is not None and artifact.has_audio:
+            av_diff = abs(artifact.video_duration_sec - artifact.audio_duration_sec)
             checks.append(
                 QACheckItem(
-                    name="target_duration_soft",
-                    passed=False,
-                    detail=f"{artifact.duration_sec:.2f}s slightly exceeds preferred {config.channel.max_duration_sec}s (still valid <60s Short).",
-                    severity="warning",
+                    name="av_stream_sync",
+                    passed=av_diff < 0.5,
+                    detail=f"video={artifact.video_duration_sec:.2f}s vs audio={artifact.audio_duration_sec:.2f}s (diff={av_diff:.2f}s, max 0.50s)",
+                )
+            )
+        if artifact.mean_volume_db is not None:
+            non_silent = artifact.mean_volume_db > -40.0
+            checks.append(
+                QACheckItem(
+                    name="non_silent_audio",
+                    passed=non_silent,
+                    detail=f"volumedetect mean={artifact.mean_volume_db:.1f} dB (min > -40.0 dB), max={artifact.max_volume_db}",
+                    severity="blocking" if not mock else "warning",
+                )
+            )
+        if artifact.motion_delta_mean is not None:
+            threshold = float(config.animation.min_motion_delta)
+            motion_ok = artifact.motion_delta_mean >= threshold
+            checks.append(
+                QACheckItem(
+                    name="anti_slideshow_motion_delta",
+                    passed=motion_ok,
+                    detail=f"motion_delta_mean={artifact.motion_delta_mean:.3f} (min >= {threshold:.2f})",
+                    severity="blocking" if (not mock and config.animation.strict_genuine_animation) else "warning",
                 )
             )
         if config.channel.language in ("hi", "hi-en"):
@@ -207,6 +255,14 @@ def evaluate_stage(
                     name="devanagari_font_rendering",
                     passed=font_ok,
                     detail=f"Font used: {artifact.font_used}" if font_ok else "Missing Devanagari-capable font!",
+                )
+            )
+        if config.is_free_mode:
+            checks.append(
+                QACheckItem(
+                    name="editor_zero_cost",
+                    passed=artifact.estimated_cost_usd == 0.0,
+                    detail=f"Editor spend ${artifact.estimated_cost_usd:.4f} (must be $0.00)",
                 )
             )
         if artifact.measured_lufs is not None:

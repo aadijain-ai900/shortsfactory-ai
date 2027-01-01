@@ -1,0 +1,47 @@
+{
+  "char_id": "buzurg_tt",
+  "name": "Buzurg TT",
+  "canvas": [
+    512,
+    768
+  ],
+  "pivots": {
+    "torso": [
+      256,
+      735
+    ],
+    "head": [
+      256,
+      314
+    ],
+    "hair_back": [
+      256,
+      160
+    ],
+    "hair_front": [
+      256,
+      130
+    ],
+    "arm_left": [
+      106,
+      378
+    ],
+    "arm_right": [
+      406,
+      378
+    ]
+  },
+  "eyes": {
+    "open": "eyes_open.png",
+    "blink": "eyes_blink.png",
+    "wide_fear": "eyes_wide_fear.png",
+    "squint": "eyes_squint.png"
+  },
+  "mouths": {
+    "closed": "mouth_closed.png",
+    "small_open": "mouth_small_open.png",
+    "wide_open": "mouth_wide_open.png",
+    "o_shape": "mouth_o_shape.png"
+  },
+  "has_lantern": true
+}

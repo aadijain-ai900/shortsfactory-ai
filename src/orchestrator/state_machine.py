@@ -166,9 +166,63 @@ def compute_dedupe_hash(video_sha256: str, title: str) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def compute_premise_hash(title: str, premise: str = "") -> str:
+    norm_t = normalize_title(title)
+    norm_p = normalize_title(premise) if premise else ""
+    raw = f"{norm_t}::{norm_p}"
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def current_ist_date(tz_name: str = "Asia/Kolkata") -> str:
+    return datetime.now(ZoneInfo(tz_name)).strftime("%Y-%m-%d")
+
+
+class DailyLockStore:
+    """Tracks state/daily_lock.json to guarantee at most ONE successful Short per IST day."""
+
+    def __init__(self, state_dir: Path) -> None:
+        self.path = state_dir / "daily_lock.json"
+
+    def load(self) -> dict[str, Any]:
+        if not self.path.exists():
+            return {
+                "last_success_date_ist": None,
+                "last_run_id": None,
+                "last_topic_id": None,
+                "updated_at": None,
+            }
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def is_locked_today(self, tz_name: str = "Asia/Kolkata") -> bool:
+        today = current_ist_date(tz_name)
+        return self.load().get("last_success_date_ist") == today
+
+    def mark_success(
+        self,
+        *,
+        run_id: str,
+        topic_id: str,
+        tz_name: str = "Asia/Kolkata",
+        date_ist: str | None = None,
+    ) -> dict[str, Any]:
+        doc = {
+            "last_success_date_ist": date_ist or current_ist_date(tz_name),
+            "last_run_id": run_id,
+            "last_topic_id": topic_id,
+            "updated_at": utc_now_iso(),
+        }
+        atomic_write_json(self.path, doc)
+        return doc
+
+
 class TopicHistoryStore:
-    def __init__(self, runs_dir: Path) -> None:
-        self.path = runs_dir / "topic_history.json"
+    def __init__(self, runs_dir: Path, *, state_dir: Path | None = None, dedup_days: int = 60) -> None:
+        self.path = (state_dir / "topic_history.json") if state_dir is not None else (runs_dir / "topic_history.json")
+        self.dedup_days = dedup_days
 
     def load(self) -> list[dict[str, Any]]:
         if not self.path.exists():
@@ -179,12 +233,39 @@ class TopicHistoryStore:
         except Exception:
             return []
 
-    def is_duplicate(self, topic_id: str, title: str) -> bool:
+    def _within_window(self, entry: dict[str, Any], days: int) -> bool:
+        ts_str = entry.get("recorded_at")
+        if not ts_str:
+            return True
+        try:
+            recorded = datetime.fromisoformat(str(ts_str).replace("Z", "+00:00"))
+            age_days = (datetime.now(recorded.tzinfo) - recorded).total_seconds() / 86400.0
+            return age_days <= float(days)
+        except Exception:
+            return True
+
+    def is_duplicate(
+        self,
+        topic_id: str,
+        title: str,
+        *,
+        premise: str = "",
+        days: int | None = None,
+    ) -> bool:
+        window = self.dedup_days if days is None else days
         norm = normalize_title(title)
+        p_hash = compute_premise_hash(title, premise) if premise else None
+        t_hash = compute_premise_hash(title, "")
         for entry in self.load():
+            if not self._within_window(entry, window):
+                continue
             if entry.get("topic_id") == topic_id:
                 return True
             if norm and normalize_title(entry.get("title", "")) == norm:
+                return True
+            if entry.get("title_hash") == t_hash:
+                return True
+            if p_hash and entry.get("premise_hash") == p_hash:
                 return True
         return False
 
@@ -196,6 +277,7 @@ class TopicHistoryStore:
         series_name: str,
         part: int,
         total_parts: int,
+        premise: str = "",
         mock: bool = False,
     ) -> None:
         if mock:
@@ -207,6 +289,8 @@ class TopicHistoryStore:
                 "run_id": run_id,
                 "topic_id": topic_id,
                 "title": title,
+                "title_hash": compute_premise_hash(title, ""),
+                "premise_hash": compute_premise_hash(title, premise) if premise else compute_premise_hash(title, ""),
                 "series_name": series_name,
                 "part": part,
                 "total_parts": total_parts,

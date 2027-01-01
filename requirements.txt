@@ -13,8 +13,9 @@ google-auth>=2.35.0
 google-auth-oauthlib>=1.2.1
 google-auth-httplib2>=0.2.0
 
-# Media & Images (thumbnail generation, readability check, hero fallback)
+# Media & Images (thumbnail generation, readability check, hero fallback, 2D rig & audio DSP)
 Pillow>=10.4.0
+numpy>=1.26.0
 
 # Free-tier TTS Voiceover (zero API key required; ₹0 spend)
 edge-tts>=7.0.0

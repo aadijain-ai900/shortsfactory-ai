@@ -87,7 +87,7 @@ def test_per_scene_audio_first_sync_matches_clip_durations(
     bible = load_character_bible()
     script = _two_scene_script("sync_test_01")
 
-    def _fake_scene_tts(*, scenes, output_dir, master_wav, language, settings, sample_rate=48000):
+    def _fake_scene_tts(*, scenes, output_dir, master_wav, language, settings, sample_rate=48000, lipsync_fps=12, strict_edge=False):
         # Simulate mismatched script estimates (3s+3s=6s) vs real spoken audio (2.0s+4.2s=6.2s)
         synthesize_mock_voiceover(master_wav, duration_sec=6.2, sample_rate=sample_rate)
         return {
@@ -98,6 +98,7 @@ def test_per_scene_audio_first_sync_matches_clip_durations(
             "voiceover_duration_sec": 6.2,
             "scene_wavs": [],
             "scene_durations_sec": {1: 2.0, 2: 4.2},
+            "scene_envelopes": {},
             "segments_meta": [
                 {"scene_id": 1, "speaker": "narrator", "duration_sec": 2.0},
                 {"scene_id": 2, "speaker": "character_b", "duration_sec": 4.2},
@@ -250,6 +251,6 @@ def test_script_writer_prompt_includes_hindi_pacing_and_speaker_rules(
     )
     prompt = res["prompt"]
     assert "bolchaal ki bhasha" in prompt
-    assert "character_a" in prompt and "character_b" in prompt
-    assert "95-115 words" in prompt
+    assert "aarav" in prompt and "buzurg_tt" in prompt and "shadow_entity" in prompt
+    assert "90-112 words" in prompt
     assert "Hindi words" in prompt

@@ -90,6 +90,7 @@ def test_gemini_429_retries_briefly_then_halts_cleanly_without_paid_fallback(
     monkeypatch.setenv("COST_MODE", "free")
     monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
     cfg = load_channel_config()
+    cfg.models.fallback_text_models = []
     cfg.retries.gemini_max_attempts = 2
     cfg.retries.gemini_retry_delays_sec = [3.0]
     cfg.retries.gemini_retry_jitter_sec = 0.0
@@ -363,13 +364,15 @@ def test_free_video_creator_procedural_fallback_and_free_thumbnail_zero_keys(
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
 
     cfg = load_channel_config()
+    cfg.animation.strict_genuine_animation = False
+    cfg.animation.allow_stock_photos = True
     cfg.free_media.local_backgrounds_dir = str(tmp_path / "no_local_bg")
     cfg.free_media.custom_audio_dir = str(tmp_path / "no_custom_audio")
     bible: CharacterBible = load_character_bible()
     script = _sample_script("free_proc_001")
     budget = BudgetGuard(tmp_path, cfg)
 
-    def _fake_vo_scenes(*, scenes, output_dir, master_wav, language, settings, sample_rate: int = 48000):
+    def _fake_vo_scenes(*, scenes, output_dir, master_wav, language, settings, sample_rate: int = 48000, lipsync_fps: int = 12, strict_edge: bool = False):
         from src.utils.ffmpeg_helpers import synthesize_mock_voiceover
 
         synthesize_mock_voiceover(master_wav, duration_sec=3.0, sample_rate=sample_rate)
@@ -381,6 +384,7 @@ def test_free_video_creator_procedural_fallback_and_free_thumbnail_zero_keys(
             "voiceover_duration_sec": 3.0,
             "scene_wavs": [str(master_wav)],
             "scene_durations_sec": {int(scenes[0]["scene_id"]): 3.0},
+            "scene_envelopes": {},
             "segments_meta": [{"scene_id": int(scenes[0]["scene_id"]), "duration_sec": 3.0}],
             "cost_usd": 0.0,
         }

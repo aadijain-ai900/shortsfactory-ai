@@ -1,61 +1,37 @@
 name: ShortsFactory AI Daily Short
 
 on:
+  schedule:
+    # 03:30 UTC = 09:00 AM IST (Asia/Kolkata), strictly once per day in LIVE ₹0 anime mode
+    - cron: "30 3 * * *"
   workflow_dispatch:
     inputs:
-      mode:
-        description: "Run mode: mock (offline synthetic) or live (uses free-tier APIs when COST_MODE=free)"
-        required: true
-        default: "mock"
+      force_run:
+        description: "Override IST daily lock (state/daily_lock.json) to force a re-run today"
+        required: false
+        default: "false"
         type: choice
         options:
-          - mock
-          - live
-      publish_mode:
-        description: "Override publish mode (optional)"
-        required: false
-        default: "PRIVATE_REVIEW"
-        type: choice
-        options:
-          - DRY_RUN
-          - PRIVATE_REVIEW
-          - SCHEDULED
-          - PUBLIC
-      auto_approve:
-        description: "Auto-approve Stage 5 (only recommended for mock mode)"
-        required: false
-        default: false
-        type: boolean
-
-  schedule:
-    # 03:30 UTC = 09:00 AM IST (Asia/Kolkata)
-    # Guarded by repository variable ENABLE_LIVE_SCHEDULE == 'true' and COST_MODE=free by default.
-    - cron: "30 3 * * *"
+          - "false"
+          - "true"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: shortsfactory-daily-run
+  group: shortsfactory-daily-production
   cancel-in-progress: false
 
 jobs:
-  run-pipeline:
-    runs-on: ubuntu-latest
+  daily-short:
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
 
     env:
       TZ: "Asia/Kolkata"
       COST_MODE: "free"
+      STRICT_GENUINE_ANIMATION: "true"
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
-      PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
-      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-      YOUTUBE_CLIENT_SECRETS_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRETS_JSON }}
-      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
-      YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
-      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
-      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
       NOTIFIER_WEBHOOK_URL: ${{ secrets.NOTIFIER_WEBHOOK_URL }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -63,68 +39,99 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Check IST daily lock (exactly one Short per day)
+        id: lock
+        run: |
+          TODAY_IST=$(TZ=Asia/Kolkata date +%F)
+          FORCE="${{ inputs.force_run || 'false' }}"
+          LAST_DATE=""
+          if [ -f "state/daily_lock.json" ]; then
+            LAST_DATE=$(python3 -c "import json; print(json.load(open('state/daily_lock.json')).get('last_success_date_ist') or '')" 2>/dev/null || echo "")
+          fi
+          echo "today_ist=${TODAY_IST}" >> "$GITHUB_OUTPUT"
+          echo "last_date=${LAST_DATE}" >> "$GITHUB_OUTPUT"
+          if [ "${FORCE}" != "true" ] && [ "${LAST_DATE}" = "${TODAY_IST}" ]; then
+            echo "Daily Short already succeeded for IST date ${TODAY_IST}. Skipping duplicate run cleanly."
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        if: steps.lock.outputs.should_run == 'true'
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: "pip"
 
-      - name: Install FFmpeg and Devanagari fonts
+      - name: Install FFmpeg, Devanagari fonts, and verify required filters
+        if: steps.lock.outputs.should_run == 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-noto-core fontconfig
           fc-cache -fv >/dev/null 2>&1
+          for FLT in ass xfade acrossfade loudnorm volumedetect sidechaincompress; do
+            ffmpeg -hide_banner -filters 2>/dev/null | grep -q " ${FLT} " || {
+              echo "FATAL: Required FFmpeg filter '${FLT}' missing!" >&2
+              exit 1
+            }
+          done
+          echo "Verified all required FFmpeg filters: ass, xfade, acrossfade, loudnorm, volumedetect, sidechaincompress"
 
       - name: Install Python dependencies
+        if: steps.lock.outputs.should_run == 'true'
         run: |
           python3 -m pip install --upgrade pip -q
           python3 -m pip install -r requirements.txt -q
 
-      - name: Verify environment setup
-        run: python3 scripts/verify_setup.py --allow-missing-secrets
-
-      - name: Determine effective run mode
-        id: mode
+      - name: Generate starter 2D anime rigs, SFX, and BGM if missing
+        if: steps.lock.outputs.should_run == 'true'
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            RUN_MODE="${{ inputs.mode }}"
-            PUBLISH_MODE="${{ inputs.publish_mode }}"
-            AUTO_APPROVE="${{ inputs.auto_approve }}"
-          elif [ "${{ vars.ENABLE_LIVE_SCHEDULE }}" = "true" ]; then
-            RUN_MODE="live"
-            PUBLISH_MODE="PRIVATE_REVIEW"
-            AUTO_APPROVE="false"
+          if [ ! -f "assets/characters/aarav/rig_2d/rig.json" ] || [ ! -f "assets/bgm/dark_drone_loop.wav" ]; then
+            python3 scripts/generate_starter_assets.py
+          fi
+
+      - name: Run ShortsFactory AI (strict live, ₹0 free mode, genuine animation, no mock fallback)
+        if: steps.lock.outputs.should_run == 'true'
+        id: pipeline
+        run: |
+          EXTRA=""
+          if [ "${{ inputs.force_run || 'false' }}" = "true" ]; then
+            EXTRA="--force-run"
+          fi
+          python3 scripts/run_daily.py --live --publish-mode PRIVATE_REVIEW --no-mock-fallback ${EXTRA}
+
+      - name: Commit updated daily lock and topic history (only after Hard QA passes)
+        if: steps.lock.outputs.should_run == 'true' && success()
+        run: |
+          if [ -n "$(git status --porcelain state/daily_lock.json state/topic_history.json)" ]; then
+            git config user.name "shortsfactory-bot"
+            git config user.email "shortsfactory-bot@users.noreply.github.com"
+            git add state/daily_lock.json state/topic_history.json
+            git commit -m "chore(state): update daily lock & topic history for ${{ steps.lock.outputs.today_ist }}"
+            git push origin HEAD:main
           else
-            echo "ENABLE_LIVE_SCHEDULE is not 'true' — running safely in mock mode (zero spend)."
-            RUN_MODE="mock"
-            PUBLISH_MODE="DRY_RUN"
-            AUTO_APPROVE="true"
+            echo "No state changes to commit."
           fi
-          echo "run_mode=${RUN_MODE}" >> "$GITHUB_OUTPUT"
-          echo "publish_mode=${PUBLISH_MODE}" >> "$GITHUB_OUTPUT"
-          echo "auto_approve=${AUTO_APPROVE}" >> "$GITHUB_OUTPUT"
-
-      - name: Execute ShortsFactory AI pipeline
-        run: |
-          ARGS="--${{ steps.mode.outputs.run_mode }} --publish-mode ${{ steps.mode.outputs.publish_mode }}"
-          if [ "${{ steps.mode.outputs.auto_approve }}" = "true" ]; then
-            ARGS="${ARGS} --auto-approve"
-          fi
-          python3 scripts/run_daily.py ${ARGS}
 
       - name: Upload run outputs as GitHub Actions artifact
-        if: always()
-        uses: actions/upload-artifact@v4
+        if: always() && steps.lock.outputs.should_run == 'true'
+        uses: actions/upload-artifact@v7
         with:
-          name: shortsfactory-run-${{ github.run_id }}
+          name: shortsfactory-daily-${{ github.run_id }}
           retention-days: 14
+          if-no-files-found: warn
           path: |
-            runs/*/state.json
-            runs/*/logs.jsonl
+            runs/*/final_short.mp4
+            runs/*/thumbnail.png
+            runs/*/captions.ass
             runs/*/daily_summary.md
-            runs/*/*.mp4
-            runs/*/*.png
-            runs/*/*.json
+            runs/*/test_report.md
+            runs/*/logs.jsonl
+            runs/*/state.json
+            runs/*/video_creator_output.json
+            runs/*/video_editor_output.json
+            docs/TEST_REPORT.md
             !runs/_sample_dry_run/**

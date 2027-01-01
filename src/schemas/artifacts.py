@@ -92,7 +92,15 @@ class SceneSpec(BaseModel):
 
     scene_id: int = Field(ge=1)
     duration_sec: int = Field(ge=3, le=15)
-    speaker: str = "narrator"  # "narrator" | "character_a" | "character_b"
+    speaker: str = "narrator"  # "narrator" | "aarav" | "buzurg_tt" | "female_lead" | "shadow_entity"
+    character: str = "aarav"   # "aarav" | "buzurg_tt" | "shadow_entity" | "none"
+    emotion: str = "tense"
+    action_pose: str = "idle_breathe"
+    mouth_viseme_hint: str = "auto"
+    camera_move: str = "dolly_in"  # dolly_in | dolly_out | pan_left | pan_right | shake | static_hold
+    environment: str = "sleeper_coach"  # sleeper_coach | night_platform | dim_corridor | foggy_lane
+    sfx_cue: str = ""
+    bgm_mood: str = "dark_drone"
     visual_prompt: str = Field(min_length=10)
     voiceover_text: str = Field(min_length=1)
     voice_style: str = "quiet tense suspense, measured pacing"
@@ -153,6 +161,8 @@ class VideoAndAudioArtifact(BaseModel):
     voiceover_duration_sec: float = Field(gt=0.0)
     voiceover_source: str = "tts"  # "tts" | "manual_override" | "mock"
     scene_audio_durations_sec: dict[int, float] = Field(default_factory=dict)
+    scene_lipsync_envelopes: dict[int, str] = Field(default_factory=dict)
+    animation_engine_used: str = "unknown"
     tts_model_used: str
     video_model_used: str
     speech_metadata_used: list[dict[str, Any]] = Field(default_factory=list)
@@ -172,10 +182,16 @@ class EditedVideoArtifact(BaseModel):
     height: int = Field(gt=0)
     fps: float = Field(gt=0.0)
     duration_sec: float = Field(gt=0.0)
+    video_duration_sec: float | None = None
+    audio_duration_sec: float | None = None
     has_audio: bool
     video_codec: str = "h264"
     audio_codec: str = "aac"
     measured_lufs: float | None = None
+    mean_volume_db: float | None = None
+    max_volume_db: float | None = None
+    motion_delta_mean: float | None = None
+    captions_path: str | None = None
     font_used: str | None = None
     captions_burned: bool = True
     safe_zone_verified: bool = True
@@ -349,7 +365,7 @@ class ChannelSettings(BaseModel):
     timezone: str = "Asia/Kolkata"
     daily_run_time: str = "09:00"
     language: Literal["hi", "en", "hi-en"] = "hi"
-    niche: str = "Dark atmospheric horror & mystery stories"
+    niche: str = "Hindi anime-style horror & mystery stories"
     target_duration_sec: int = Field(default=42, ge=30, le=55)
     min_duration_sec: int = Field(default=30, ge=15, le=55)
     max_duration_sec: int = Field(default=55, ge=30, le=59)
@@ -361,7 +377,26 @@ class ChannelSettings(BaseModel):
     videos_per_day: int = 1
     daily_budget_usd: float = 0.0
     category_id: str = "24"
+    topic_dedup_days: int = Field(default=60, ge=1, le=365)
     default_tags: list[str] = Field(default_factory=list)
+
+
+class AnimationSettings(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    engine: Literal["auto", "blender", "rig_2d"] = "auto"
+    strict_genuine_animation: bool = True
+    allow_stock_photos: bool = False
+    render_fps: int = Field(default=12, ge=6, le=30)
+    output_fps: int = Field(default=30, ge=12, le=60)
+    blender_width: int = 720
+    blender_height: int = 1280
+    min_motion_delta: float = Field(default=0.8, ge=0.0)
+    assets_characters_dir: str = "assets/characters"
+    assets_sfx_dir: str = "assets/sfx"
+    assets_bgm_dir: str = "assets/bgm"
+    default_character: str = "aarav"
+    default_environment: str = "sleeper_coach"
 
 
 class MediaSettings(BaseModel):
@@ -375,12 +410,14 @@ class MediaSettings(BaseModel):
     target_lufs: float = -14.0
     true_peak_db: float = -1.5
     lra: float = 11.0
-    bgm_volume: float = 0.16
+    bgm_volume: float = 0.22
+    sfx_volume: float = 0.65
+    transition_sec: float = Field(default=0.35, ge=0.0, le=1.0)
     max_parallel_clips: int = Field(default=1, ge=1, le=4)
     audio_sample_rate: int = 48000
     video_crf: int = 21
     horror_grade_enabled: bool = True
-    ken_burns_enabled: bool = True
+    ken_burns_enabled: bool = False
     vignette_enabled: bool = True
     film_grain_enabled: bool = True
     flicker_enabled: bool = True
@@ -390,30 +427,54 @@ class FreeMediaSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     tts_provider: Literal["edge_tts", "gtts"] = "edge_tts"
+    tts_max_attempts: int = Field(default=3, ge=1, le=5)
+    tts_strict_edge_in_live: bool = False
     edge_tts_locale: str = "hi-IN"
     edge_tts_preferred_voices: list[str] = Field(
         default_factory=lambda: ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"]
     )
-    edge_tts_rate: str = "-4%"
-    edge_tts_pitch: str = "-6Hz"
-    scene_pause_sec: float = Field(default=0.25, ge=0.0, le=1.0)
+    edge_tts_rate: str = "-2%"
+    edge_tts_pitch: str = "-3Hz"
+    scene_pause_sec: float = Field(default=0.20, ge=0.0, le=1.0)
     custom_audio_dir: str = "assets/audio"
     speaker_profiles: dict[str, dict[str, Any]] = Field(
         default_factory=lambda: {
+            "aarav": {
+                "preferred_voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
+                "rate": "+4%",
+                "pitch": "+0Hz",
+                "panic_rate": "+10%",
+                "panic_pitch": "+2Hz",
+            },
+            "buzurg_tt": {
+                "preferred_voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
+                "rate": "-10%",
+                "pitch": "-6Hz",
+            },
+            "shadow_entity": {
+                "preferred_voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
+                "rate": "-16%",
+                "pitch": "-10Hz",
+            },
             "narrator": {
                 "preferred_voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
-                "rate": "-4%",
-                "pitch": "-6Hz",
+                "rate": "-2%",
+                "pitch": "-3Hz",
+            },
+            "female_lead": {
+                "preferred_voices": ["hi-IN-SwaraNeural", "hi-IN-MadhurNeural"],
+                "rate": "+0%",
+                "pitch": "+0Hz",
             },
             "character_a": {
                 "preferred_voices": ["hi-IN-SwaraNeural", "hi-IN-MadhurNeural"],
                 "rate": "+4%",
-                "pitch": "+4Hz",
+                "pitch": "+2Hz",
             },
             "character_b": {
                 "preferred_voices": ["hi-IN-MadhurNeural", "hi-IN-SwaraNeural"],
-                "rate": "-12%",
-                "pitch": "-12Hz",
+                "rate": "-10%",
+                "pitch": "-6Hz",
             },
         }
     )
@@ -427,9 +488,6 @@ class FreeMediaSettings(BaseModel):
             "dark foggy forest night",
             "abandoned corridor shadow",
             "dark train window rain night",
-            "mysterious fog streetlamp night",
-            "empty hallway eerie lighting",
-            "misty night moon silhouettes",
         ]
     )
 
@@ -438,8 +496,18 @@ class ModelSettings(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     text_model: str = "gemini-3.8-flash"
+    fallback_text_models: list[str] = Field(
+        default_factory=lambda: [
+            "gemini-3.6-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+        ]
+    )
     text_thinking_budget: int | None = 0
-    text_timeout_ms: int = Field(default=90_000, ge=5_000, le=300_000)
+    text_timeout_ms: int = Field(default=75_000, ge=5_000, le=300_000)
+    use_strict_response_schema: bool = False
     video_model: str = "gemini-omni-1.2-flash"
     tts_model: str = "gemini-3.8-flash-tts"
     tts_api_version: str = "v1beta"
@@ -462,11 +530,11 @@ class RetrySettings(BaseModel):
 
     transient_max_attempts: int = 3
     transient_base_delay_sec: float = 1.5
-    gemini_max_attempts: int = 3
-    gemini_retry_delays_sec: list[float] = Field(default_factory=lambda: [5.0, 15.0])
-    gemini_retry_jitter_sec: float = 1.5
-    free_tier_429_max_attempts: int = 3
-    free_tier_429_base_delay_sec: float = 5.0
+    gemini_max_attempts: int = 2
+    gemini_retry_delays_sec: list[float] = Field(default_factory=lambda: [3.0, 7.0])
+    gemini_retry_jitter_sec: float = 1.2
+    free_tier_429_max_attempts: int = 2
+    free_tier_429_base_delay_sec: float = 3.0
     schema_repair_max_attempts: int = 2
 
 
@@ -496,6 +564,7 @@ class ChannelConfig(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     channel: ChannelSettings = Field(default_factory=ChannelSettings)
+    animation: AnimationSettings = Field(default_factory=AnimationSettings)
     media: MediaSettings = Field(default_factory=MediaSettings)
     free_media: FreeMediaSettings = Field(default_factory=FreeMediaSettings)
     models: ModelSettings = Field(default_factory=ModelSettings)
@@ -514,8 +583,13 @@ class ChannelConfig(BaseModel):
             "gemini-3.8-flash-lite-tts",
             "gemini-3-pro-image",
             "gemini-3.1-pro",
+            "gemini-2.5-flash-image",
+            "gemini-3.1-flash-image",
+            "gemini-3.1-flash-lite-image",
             "gemini-4-carbon",
             "gemini-4-neon",
+            "veo-",
+            "imagen-",
         ]
     )
 
@@ -532,18 +606,20 @@ class ChannelConfig(BaseModel):
         lowered = model_id.lower().strip()
         if any(lowered.startswith(prefix.lower()) for prefix in self.paid_only_model_prefixes):
             return True
-        if lowered.endswith("-tts"):
+        if any(tok in lowered for tok in ("-tts", "-image", "omni", "nano-banana", "veo", "imagen", "-pro")):
             return True
         return False
 
     def assert_no_banned_models(self) -> None:
         """Raise ValueError if any configured model matches a deprecated prefix."""
-        active = {
+        active: dict[str, str] = {
             "text_model": self.models.text_model,
             "video_model": self.models.video_model,
             "tts_model": self.models.tts_model,
             "image_model": self.models.image_model,
         }
+        for i, fb in enumerate(self.models.fallback_text_models):
+            active[f"fallback_text_models[{i}]"] = fb
         for key, model_id in active.items():
             lowered = model_id.lower().strip()
             for prefix in self.banned_model_prefixes:

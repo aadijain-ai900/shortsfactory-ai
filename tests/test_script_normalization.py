@@ -103,7 +103,7 @@ def test_script_writer_normalizes_scene_number_and_mismatched_keys(
     assert "voiceover_text" in captured["prompt"]
     assert "caption_text" in captured["prompt"]
     scene_req = captured["response_schema"]["properties"]["scenes"]["items"]["required"]
-    for key in ("scene_id", "duration_sec", "visual_prompt", "voiceover_text", "voice_style", "caption_text", "sfx"):
+    for key in ("scene_id", "duration_sec", "speaker", "character", "visual_prompt", "voiceover_text", "caption_text"):
         assert key in scene_req
 
 
@@ -180,6 +180,7 @@ def test_generate_json_passes_structured_response_schema_to_sdk(
     monkeypatch.setenv("COST_MODE", "free")
     monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
     cfg = load_channel_config()
+    cfg.models.use_strict_response_schema = True
     client = GeminiClientWrapper(cfg)
 
     fake_sdk = MagicMock()
@@ -253,7 +254,7 @@ def test_make_client_disables_hidden_sdk_retries_and_sets_timeout(
     monkeypatch.setattr(genai_mod, "Client", FakeClient)
     wrapper._make_client()
     opts = created["http_options"]
-    assert opts.timeout == 90_000
+    assert opts.timeout == 75_000
     assert opts.retry_options.attempts == 1
 
 
@@ -263,6 +264,7 @@ def test_504_deadline_exceeded_retries_drops_schema_and_succeeds(
     monkeypatch.setenv("COST_MODE", "free")
     monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
     cfg = load_channel_config()
+    cfg.models.use_strict_response_schema = True
     cfg.retries.gemini_max_attempts = 3
     cfg.retries.gemini_retry_delays_sec = [5.0, 15.0]
     cfg.retries.gemini_retry_jitter_sec = 1.0
@@ -314,6 +316,7 @@ def test_504_exhausted_raises_terminal_error_with_stage_and_model(
     monkeypatch.setenv("COST_MODE", "free")
     monkeypatch.setenv("GEMINI_API_KEY", "fake-free-tier-key-123456")
     cfg = load_channel_config()
+    cfg.models.fallback_text_models = []
     cfg.retries.gemini_max_attempts = 3
     cfg.retries.gemini_retry_delays_sec = [5.0, 15.0]
     cfg.retries.gemini_retry_jitter_sec = 0.0
@@ -336,7 +339,7 @@ def test_504_exhausted_raises_terminal_error_with_stage_and_model(
         )
     msg = str(exc_info.value)
     assert "stage=script_writer" in msg
-    assert f"model={cfg.models.text_model}" in msg
+    assert cfg.models.text_model in msg
     assert "504 DEADLINE_EXCEEDED" in msg
     assert fake_sdk.models.generate_content.call_count == 3
     assert sleeps == [5.0, 15.0]

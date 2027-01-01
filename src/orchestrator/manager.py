@@ -14,6 +14,7 @@ from src.orchestrator.retry_policy import (
     call_with_retries,
 )
 from src.orchestrator.state_machine import (
+    DailyLockStore,
     TopicHistoryStore,
     UploadRegistry,
     build_initial_state,
@@ -41,6 +42,7 @@ from src.schemas.artifacts import (
 )
 from src.utils.config import (
     get_runs_dir,
+    get_state_dir,
     load_channel_config,
     load_character_bible,
     redact_secrets,
@@ -74,14 +76,28 @@ class ManagerOrchestrator:
         config: ChannelConfig | None = None,
         bible: CharacterBible | None = None,
         runs_dir: Path | None = None,
+        state_dir: Path | None = None,
         notifier: Notifier | None = None,
     ) -> None:
         self.config = config or load_channel_config()
         self.bible = bible or load_character_bible()
         self.runs_dir = runs_dir or get_runs_dir()
+        # Use tracked repo state/ by default in production, or isolated runs_dir for temp tests
+        if state_dir is not None:
+            self.state_dir = state_dir
+        elif runs_dir is not None:
+            self.state_dir = runs_dir / "_state"
+        else:
+            self.state_dir = get_state_dir()
+        self.state_dir.mkdir(parents=True, exist_ok=True)
         self.budget = BudgetGuard(self.runs_dir, self.config)
         self.quota = QuotaTracker(self.runs_dir, self.config.youtube)
-        self.topics = TopicHistoryStore(self.runs_dir)
+        self.daily_lock = DailyLockStore(self.state_dir)
+        self.topics = TopicHistoryStore(
+            self.runs_dir,
+            state_dir=self.state_dir,
+            dedup_days=self.config.channel.topic_dedup_days,
+        )
         self.uploads = UploadRegistry(self.runs_dir)
         self.notifier = notifier or Notifier()
 
@@ -158,9 +174,13 @@ class ManagerOrchestrator:
         auto_approve: bool = False,
         scheduled_publish_at: str | None = None,
         use_lock: bool = True,
+        force_run: bool = False,
+        no_mock_fallback: bool = False,
     ) -> RunState:
         if from_stage and from_stage not in PIPELINE_STAGES:
             raise ValueError(f"Unknown stage '{from_stage}'. Valid: {PIPELINE_STAGES}")
+        if no_mock_fallback and mock:
+            raise ValueError("Refusing mock execution because --no-mock-fallback is active.")
 
         chosen_mode = "mock" if mock else "live"
         eff_publish_mode = publish_mode or (
@@ -171,6 +191,25 @@ class ManagerOrchestrator:
         )
         run_dir = self.runs_dir / target_run_id
         run_dir.mkdir(parents=True, exist_ok=True)
+
+        # IST daily lock check: guarantee at most ONE live Short per IST day unless force_run=True
+        if (not mock) and (not from_stage) and (not force_run) and self.daily_lock.is_locked_today(self.config.channel.timezone):
+            state = build_initial_state(
+                run_id=target_run_id,
+                mode=chosen_mode,
+                publish_mode=eff_publish_mode,
+                daily_budget_usd=self.config.channel.daily_budget_usd,
+            )
+            lock_info = self.daily_lock.load()
+            state.status = RunStatus.PASSED
+            state.error_reason = (
+                f"Skipped cleanly: IST daily lock already satisfied for "
+                f"{lock_info.get('last_success_date_ist')} (run={lock_info.get('last_run_id')}). "
+                f"Pass --force-run to override."
+            )
+            self._write_summary(run_dir, state)
+            save_run_state(run_dir, state)
+            return state
 
         def _execute() -> RunState:
             logger = RunLogger(run_dir, target_run_id)
@@ -204,7 +243,7 @@ class ManagerOrchestrator:
                 "run_started",
                 level="INFO",
                 message=f"Manager started {target_run_id} ({chosen_mode}, publish={eff_publish_mode.value})",
-                data={"from_stage": from_stage, "auto_approve": auto_approve},
+                data={"from_stage": from_stage, "auto_approve": auto_approve, "no_mock_fallback": no_mock_fallback},
             )
             self.notifier.send(
                 event="run_started",
@@ -229,6 +268,24 @@ class ManagerOrchestrator:
                         and state.publish_mode == PublishMode.PRIVATE_REVIEW
                         and not state.boss_approved_publish
                     ):
+                        # Hard QA Gate passed through Stages 0-4 — commit topic history + IST daily lock now!
+                        topic_art: TopicProposal | None = context.get("topic_scout")
+                        if topic_art is not None:
+                            self.topics.record(
+                                run_id=state.run_id,
+                                topic_id=topic_art.topic_id,
+                                title=topic_art.title_idea,
+                                series_name=topic_art.series_info.series_name,
+                                part=topic_art.series_info.part,
+                                total_parts=topic_art.series_info.total_parts,
+                                premise=topic_art.hook_angle,
+                                mock=False,
+                            )
+                            self.daily_lock.mark_success(
+                                run_id=state.run_id,
+                                topic_id=topic_art.topic_id,
+                                tz_name=self.config.channel.timezone,
+                            )
                         worker = state.workers[stage]
                         worker.status = WorkerStatus.WAITING_APPROVAL
                         worker.heartbeat_at = utc_now_iso()
@@ -242,12 +299,12 @@ class ManagerOrchestrator:
                         logger.log(
                             "waiting_approval",
                             stage=stage,
-                            message="Paused before Stage 5 awaiting Boss approval.",
+                            message="Paused before Stage 5 awaiting Boss approval (daily lock + topic history recorded).",
                         )
                         self.notifier.send(
                             event="waiting_approval",
                             title="Approval Required — Ready to Publish",
-                            body=f"Stages 0–4 passed for {target_run_id}. Review and approve Stage 5 in Boss Control Center.",
+                            body=f"Stages 0–4 passed Hard QA for {target_run_id}. Review and approve Stage 5.",
                             run_id=target_run_id,
                             mock=mock,
                         )
@@ -261,6 +318,25 @@ class ManagerOrchestrator:
                         context=context,
                         mock=mock,
                     )
+
+                if not mock:
+                    topic_art = context.get("topic_scout")
+                    if topic_art is not None:
+                        self.topics.record(
+                            run_id=state.run_id,
+                            topic_id=topic_art.topic_id,
+                            title=topic_art.title_idea,
+                            series_name=topic_art.series_info.series_name,
+                            part=topic_art.series_info.part,
+                            total_parts=topic_art.series_info.total_parts,
+                            premise=topic_art.hook_angle,
+                            mock=False,
+                        )
+                        self.daily_lock.mark_success(
+                            run_id=state.run_id,
+                            topic_id=topic_art.topic_id,
+                            tz_name=self.config.channel.timezone,
+                        )
 
                 state.current_stage = None
                 state.status = RunStatus.PASSED
@@ -475,16 +551,6 @@ class ManagerOrchestrator:
 
             if qa_report.passed:
                 context[stage] = artifact_obj
-                if stage == "topic_scout":
-                    self.topics.record(
-                        run_id=state.run_id,
-                        topic_id=artifact_obj.topic_id,
-                        title=artifact_obj.title_idea,
-                        series_name=artifact_obj.series_info.series_name,
-                        part=artifact_obj.series_info.part,
-                        total_parts=artifact_obj.series_info.total_parts,
-                        mock=mock,
-                    )
                 if stage == "video_publisher" and not mock:
                     # Advance series progress only on successful live publish
                     topic_art: TopicProposal | None = context.get("topic_scout")

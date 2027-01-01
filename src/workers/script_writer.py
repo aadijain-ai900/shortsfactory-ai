@@ -23,7 +23,7 @@ def _build_mock_script(
     config: ChannelConfig,
     bible: CharacterBible,
 ) -> ScriptArtifact:
-    # 6 scenes x 7s = 42s (matches target_duration_sec cleanly)
+    # 6 scenes totaling ~42s of crisp everyday spoken Hindi with recurring anime cast
     style = bible.studio_style
     if topic.language == "en":
         title = f"{topic.title_idea[:78]} #Shorts"
@@ -32,126 +32,234 @@ def _build_mock_script(
             SceneSpec(
                 scene_id=1,
                 duration_sec=7,
-                visual_prompt=f"{style} Wide vertical shot down empty sleeper Coach S-7 flickering teal lights, Aarav looking out rain-streaked glass.",
-                voiceover_text="At 1:15 AM, when the entire train went silent, Coach S-7 felt painfully empty.",
+                speaker="narrator",
+                character="aarav",
+                emotion="tense",
+                action_pose="idle_breathe",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_in",
+                environment="sleeper_coach",
+                sfx_cue="flicker_buzz",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Empty sleeper Coach S-7 flickering cool-teal lights, Aarav by dark rain window.",
+                voiceover_text="At one fifteen in the morning, Coach S-7 went dead silent... and Aarav was completely alone.",
                 voice_style="whispered tense suspense, slow pacing",
-                caption_text="1:15 AM — Coach S-7",
-                sfx="distant train clatter, faint wind",
+                caption_text="रात 1:15... Coach S-7",
+                sfx="flicker_buzz",
             ),
             SceneSpec(
                 scene_id=2,
                 duration_sec=7,
-                visual_prompt=f"{style} Close-up of Aarav glancing at his worn leather wristwatch stuck at 1:15, amber glow on his brow.",
-                voiceover_text="Aarav glanced at his wristwatch. One fifteen. It had shown the exact same minute for ten miles.",
-                voice_style="uneasy realization, crisp pauses",
-                caption_text="Time stopped at 1:15",
-                sfx="muffled clock tick stopping abruptly",
+                speaker="aarav",
+                character="aarav",
+                emotion="fear",
+                action_pose="look_over_shoulder",
+                mouth_viseme_hint="auto",
+                camera_move="pan_left",
+                environment="sleeper_coach",
+                sfx_cue="heartbeat",
+                bgm_mood="mystery_tension",
+                visual_prompt=f"{style} Close-up of Aarav glancing over his shoulder in panic, amber glow on face.",
+                voiceover_text="My wristwatch stopped at one fifteen! Wait... why is the window glass freezing cold?",
+                voice_style="anxious fast breath",
+                caption_text="घड़ी 1:15 पर रुक गई!",
+                sfx="heartbeat",
             ),
             SceneSpec(
                 scene_id=3,
                 duration_sec=7,
-                visual_prompt=f"{style} Over-the-shoulder shot of Aarav's reflection in the dark rain-streaked train window staring straight back.",
-                voiceover_text="Then he noticed the reflection in the glass. He blinked... but the man in the window didn't.",
-                voice_style="hushed disbelief, rising dread",
-                caption_text="He blinked. It didn't.",
-                sfx="subtle sub-bass drop, glass hum",
+                speaker="buzurg_tt",
+                character="buzurg_tt",
+                emotion="serious",
+                action_pose="point_warning",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_in",
+                environment="dim_corridor",
+                sfx_cue="door_creak",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Elderly TT in navy coat raising glowing antique brass lantern in warning.",
+                voiceover_text="Son, never look twice at the dark glass. Keep your eyes down until the fog clears.",
+                voice_style="slow gravelly warning",
+                caption_text="शीशे में दोबारा मत देखना...",
+                sfx="door_creak",
             ),
             SceneSpec(
                 scene_id=4,
                 duration_sec=7,
-                visual_prompt=f"{style} Medium vertical shot of empty aisle, brass door latch trembling slowly as fog curls underneath.",
-                voiceover_text="The coach door latch began to shake. Cold station fog drifted right under the steel frame.",
-                voice_style="breathless suspense, slow build",
-                caption_text="Something was outside S-7",
-                sfx="metallic latch rattle, low wind howl",
+                speaker="narrator",
+                character="shadow_entity",
+                emotion="dread",
+                action_pose="looming_sway",
+                mouth_viseme_hint="auto",
+                camera_move="shake",
+                environment="dim_corridor",
+                sfx_cue="boom",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Elongated obsidian shadow entity swaying at the far end of the corridor.",
+                voiceover_text="Then the door latch rattled once... and a tall shadow stood right behind the lantern light.",
+                voice_style="hushed disbelief, rising dread",
+                caption_text="दरवाज़े के पीछे कोई खड़ा था!",
+                sfx="boom",
             ),
             SceneSpec(
                 scene_id=5,
                 duration_sec=7,
-                visual_prompt=f"{style} Tight shot of Aarav's reflection lifting a single finger toward the glass, rim-lit in cold teal.",
-                voiceover_text="His own reflection raised one finger and tapped softly from the other side of the glass.",
-                voice_style="cold whisper, razor-sharp silence before last word",
-                caption_text="Don't turn around.",
-                sfx="three soft glass knocks",
+                speaker="shadow_entity",
+                character="shadow_entity",
+                emotion="dread",
+                action_pose="looming_sway",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_in",
+                environment="night_platform",
+                sfx_cue="whoosh",
+                bgm_mood="mystery_tension",
+                visual_prompt=f"{style} Shadow entity eye slits widening softly through cold teal mist.",
+                voiceover_text="You blinked... now it's my turn to ride inside Coach S-7.",
+                voice_style="low eerie whisper",
+                caption_text="अब मेरी बारी है...",
+                sfx="whoosh",
             ),
             SceneSpec(
                 scene_id=6,
                 duration_sec=7,
-                visual_prompt=f"{style} Exterior pull-back of foggy Platform 7, rusted clock stuck at 1:15, train sliding back into mist.",
-                voiceover_text="When the lights returned, the platform sign only read: Welcome to S-7. Part two tomorrow.",
+                speaker="narrator",
+                character="aarav",
+                emotion="shock",
+                action_pose="frozen_shock",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_out",
+                environment="foggy_lane",
+                sfx_cue="train_horn",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Aarav frozen on foggy Platform 7 as distant train horn fades.",
+                voiceover_text="Would you open that door? Comment below, and subscribe for part two tomorrow!",
                 voice_style="ominous cliffhanger tone",
-                caption_text="Part 2 Tomorrow — Follow!",
-                sfx="distant train horn fading into silence",
+                caption_text="Part 2 कल — Comment करें!",
+                sfx="train_horn",
             ),
         ]
         description = (
             f"{hook}\n\nSeries: {topic.series_info.series_name} "
             f"(Part {topic.series_info.part}/{topic.series_info.total_parts})\n"
-            f"Generated with AI animation & synthetic voiceover. #Shorts #Horror #Mystery"
+            f"Original 2D anime horror short with synthetic Hindi/English voiceover. #Shorts #AnimeHorror #Mystery"
         )
     else:
         title = "ट्रेन के खाली डिब्बे में कौन था? #Shorts" if topic.series_info.part == 1 else f"{topic.title_idea[:78]} #Shorts"
-        hook = "रात 1:15 बजे S-7 डिब्बे में कोई नहीं था... सिवाय शीशे के।"
+        hook = "रात एक बजकर पंद्रह मिनट... और डिब्बे में सिर्फ़ आरव था।"
         scenes = [
             SceneSpec(
                 scene_id=1,
                 duration_sec=7,
-                visual_prompt=f"{style} Vertical 9:16 shot down empty Indian sleeper Coach S-7, cool-teal flickering lights, Aarav by dark rain window.",
-                voiceover_text="जब ट्रेन आधी रात को खाली हुई, तो एस-सेवन डिब्बे में सन्नाटा गूंज रहा था।",
+                speaker="narrator",
+                character="aarav",
+                emotion="tense",
+                action_pose="idle_breathe",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_in",
+                environment="sleeper_coach",
+                sfx_cue="flicker_buzz",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Empty Indian sleeper Coach S-7 at 1:15 AM, flickering cool-teal light, Aarav sitting tense.",
+                voiceover_text="रात एक बजकर पंद्रह मिनट... पूरा एस-सेवन डिब्बा खाली था, और बाहर तेज़ बारिश हो रही थी।",
                 voice_style="whispered tense suspense, slow pacing",
-                caption_text="रात 1:15 बजे... डिब्बा खाली था",
-                sfx="distant train clatter, faint wind",
+                caption_text="रात 1:15... डिब्बा बिल्कुल खाली था",
+                sfx="flicker_buzz",
             ),
             SceneSpec(
                 scene_id=2,
                 duration_sec=7,
-                visual_prompt=f"{style} Close-up of Aarav looking at his worn wristwatch stuck at 1:15 AM, amber practical light on face.",
-                voiceover_text="आरव ने घड़ी देखी... एक बजकर पंद्रह मिनट। पिछले दस मिनट से सुई वहीं रुकी थी।",
-                voice_style="uneasy realization, quiet pauses",
-                caption_text="घड़ी 1:15 पर रुक चुकी थी",
-                sfx="slow clock tick stopping dead",
+                speaker="aarav",
+                character="aarav",
+                emotion="fear",
+                action_pose="talk_panic",
+                mouth_viseme_hint="auto",
+                camera_move="pan_left",
+                environment="sleeper_coach",
+                sfx_cue="heartbeat",
+                bgm_mood="mystery_tension",
+                visual_prompt=f"{style} Aarav glances at his wristwatch stuck at 1:15 AM in rising panic, cool-teal rim light.",
+                voiceover_text="अरे! मेरी घड़ी तो एक पंद्रह पर रुक गई... दस मिनट से ट्रेन एक ही जगह क्यों खड़ी है?",
+                voice_style="anxious breathless realization",
+                caption_text="घड़ी 1:15 पर रुक चुकी थी!",
+                sfx="heartbeat",
             ),
             SceneSpec(
                 scene_id=3,
                 duration_sec=7,
-                visual_prompt=f"{style} Over-the-shoulder shot toward dark window glass; Aarav's reflection stares back motionless with teal rim light.",
-                voiceover_text="तभी उसने खिड़की के शीशे में देखा। आरव ने पलक झपकाई... पर उसका अक्स नहीं हिला।",
-                voice_style="hushed dread, slow cadence",
-                caption_text="उसका अक्स... हिला ही नहीं",
-                sfx="low sub-bass swell, faint glass hum",
+                speaker="buzurg_tt",
+                character="buzurg_tt",
+                emotion="serious",
+                action_pose="point_warning",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_in",
+                environment="dim_corridor",
+                sfx_cue="door_creak",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Elderly railway TT holding glowing brass lantern, warning Aarav down the corridor.",
+                voiceover_text="बेटा... खिड़की के काले शीशे में दोबारा मत देखना। जो दिख रहा है, वो तुम्हारा साया नहीं है।",
+                voice_style="slow gravelly eerie warning",
+                caption_text="शीशे में दोबारा मत देखना...",
+                sfx="door_creak",
             ),
             SceneSpec(
                 scene_id=4,
                 duration_sec=7,
-                visual_prompt=f"{style} Medium shot of empty corridor, swinging brass latch trembling as thick amber-teal fog creeps under the steel door.",
-                voiceover_text="दरवाज़े की कुंडी अचानक अपने आप कांपने लगी, और नीचे से ठंडा कोहरा अंदर आने लगा।",
-                voice_style="tense trembling whisper, measured pace",
-                caption_text="बाहर कोई दरवाज़ा खोल रहा था",
-                sfx="metallic door latch rattle, cold wind",
+                speaker="narrator",
+                character="shadow_entity",
+                emotion="dread",
+                action_pose="looming_sway",
+                mouth_viseme_hint="auto",
+                camera_move="shake",
+                environment="dim_corridor",
+                sfx_cue="boom",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Elongated obsidian shadow entity with pale white eye slits swaying in corridor fog.",
+                voiceover_text="तभी पीछे दरवाज़े की कुंडी हिली... और लालटेन के ठीक पीछे एक लंबा काला साया खड़ा था!",
+                voice_style="hushed dread, pause before reveal",
+                caption_text="पीछे एक लंबा साया खड़ा था!",
+                sfx="boom",
             ),
             SceneSpec(
                 scene_id=5,
-                duration_sec=7,
-                visual_prompt=f"{style} Dramatic close-up of the reflection inside the glass tilting its head and raising one finger slowly.",
-                voiceover_text="शीशे के अंदर खड़े दूसरे आरव ने उंगली उठाई और धीरे से कहा... पीछे मत मुड़ना।",
-                voice_style="low eerie whisper, sharp pause before warning",
-                caption_text="\"पीछे मत मुड़ना...\"",
-                sfx="three soft knocks on glass",
+                duration_sec=6,
+                speaker="shadow_entity",
+                character="shadow_entity",
+                emotion="dread",
+                action_pose="looming_sway",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_in",
+                environment="night_platform",
+                sfx_cue="whoosh",
+                bgm_mood="mystery_tension",
+                visual_prompt=f"{style} Shadow entity close-up against foggy night platform, cold spectral teal rim light.",
+                voiceover_text="तुमने पलक झपकाई... अब मेरी बारी है।",
+                voice_style="low cold whisper",
+                caption_text="\"अब मेरी बारी है...\"",
+                sfx="whoosh",
             ),
             SceneSpec(
                 scene_id=6,
                 duration_sec=7,
-                visual_prompt=f"{style} Exterior foggy Platform 7, buzzing sodium lamp, rusted analog clock fixed at 1:15, cliffhanger fade.",
-                voiceover_text="जब रोशनी लौटी तो डिब्बा खाली था... और प्लेटफ़ॉर्म पर सिर्फ़ एक आवाज़ बची। भाग दो कल।",
+                speaker="narrator",
+                character="aarav",
+                emotion="shock",
+                action_pose="frozen_shock",
+                mouth_viseme_hint="auto",
+                camera_move="dolly_out",
+                environment="foggy_lane",
+                sfx_cue="train_horn",
+                bgm_mood="dark_drone",
+                visual_prompt=f"{style} Aarav frozen in shock under a flickering streetlamp in rolling fog as horn echoes.",
+                voiceover_text="अगर आप उस ट्रेन में होते तो क्या करते? कमेंट में बताओ... और भाग दो के लिए सब्सक्राइब करो!",
                 voice_style="ominous cliffhanger tone",
-                caption_text="भाग 2 कल... Follow करें!",
-                sfx="distant train horn echoing away",
+                caption_text="भाग 2 कल — Comment करो!",
+                sfx="train_horn",
             ),
         ]
         description = (
             f"{hook}\n\nसीरीज़: {topic.series_info.series_name} "
             f"(भाग {topic.series_info.part}/{topic.series_info.total_parts})\n"
-            f"AI एनिमेशन और सिंथेटिक वॉइसओवर के साथ निर्मित। #Shorts #HindiHorror #Mystery"
+            f"2D एनीमे स्टाइल हॉरर एनिमेशन और सिंथेटिक हिंदी वॉइसओवर के साथ निर्मित। #Shorts #HindiHorror #AnimeHorror"
         )
 
     return ScriptArtifact(
@@ -196,6 +304,14 @@ SCRIPT_RESPONSE_SCHEMA: dict[str, Any] = {
                     "scene_id": {"type": "INTEGER"},
                     "duration_sec": {"type": "INTEGER"},
                     "speaker": {"type": "STRING"},
+                    "character": {"type": "STRING"},
+                    "emotion": {"type": "STRING"},
+                    "action_pose": {"type": "STRING"},
+                    "mouth_viseme_hint": {"type": "STRING"},
+                    "camera_move": {"type": "STRING"},
+                    "environment": {"type": "STRING"},
+                    "sfx_cue": {"type": "STRING"},
+                    "bgm_mood": {"type": "STRING"},
                     "visual_prompt": {"type": "STRING"},
                     "voiceover_text": {"type": "STRING"},
                     "voice_style": {"type": "STRING"},
@@ -206,11 +322,10 @@ SCRIPT_RESPONSE_SCHEMA: dict[str, Any] = {
                     "scene_id",
                     "duration_sec",
                     "speaker",
+                    "character",
                     "visual_prompt",
                     "voiceover_text",
-                    "voice_style",
                     "caption_text",
-                    "sfx",
                 ],
             },
         },
@@ -255,7 +370,15 @@ _SCENE_ALIASES: dict[str, tuple[str, ...]] = {
         "time_sec",
         "seconds",
     ),
-    "speaker": ("role", "voice_role", "speaker_role", "character"),
+    "speaker": ("role", "voice_role", "speaker_role"),
+    "character": ("char", "char_id", "actor", "subject"),
+    "emotion": ("mood", "feeling"),
+    "action_pose": ("pose", "action", "animation_pose"),
+    "mouth_viseme_hint": ("viseme", "mouth_hint"),
+    "camera_move": ("camera", "camera_motion", "shot_move"),
+    "environment": ("bg", "background", "location", "setting"),
+    "sfx_cue": ("sfx", "sound_effects", "sound_effect", "audio_cue", "sound"),
+    "bgm_mood": ("bgm", "music_mood", "music"),
     "visual_prompt": (
         "image_prompt",
         "video_prompt",
@@ -278,7 +401,7 @@ _SCENE_ALIASES: dict[str, tuple[str, ...]] = {
         "script",
         "text",
     ),
-    "voice_style": ("tone", "style", "delivery", "voice_direction", "emotion", "pacing"),
+    "voice_style": ("tone", "style", "delivery", "voice_direction", "pacing"),
     "caption_text": (
         "caption",
         "subtitle",
@@ -288,8 +411,24 @@ _SCENE_ALIASES: dict[str, tuple[str, ...]] = {
         "subtitles",
         "screen_text",
     ),
-    "sfx": ("sound_effects", "sound_effect", "audio_cue", "audio_cues", "bgm_sfx", "sound"),
+    "sfx": ("sfx_cue", "sound_effects", "sound_effect", "audio_cue", "audio_cues", "bgm_sfx", "sound"),
 }
+
+_VALID_SPEAKERS = ("narrator", "aarav", "buzurg_tt", "female_lead", "shadow_entity", "character_a", "character_b")
+_VALID_CHARACTERS = ("aarav", "buzurg_tt", "shadow_entity")
+_VALID_POSES = (
+    "idle_breathe",
+    "walk_loop",
+    "look_over_shoulder",
+    "talk_calm",
+    "talk_panic",
+    "frozen_shock",
+    "hold_phone_flashlight",
+    "point_warning",
+    "looming_sway",
+)
+_VALID_CAMERA_MOVES = ("dolly_in", "dolly_out", "pan_left", "pan_right", "shake", "static_hold")
+_VALID_ENVIRONMENTS = ("sleeper_coach", "night_platform", "dim_corridor", "foggy_lane")
 
 
 def _apply_aliases(target: dict[str, Any], alias_map: dict[str, tuple[str, ...]]) -> dict[str, Any]:
@@ -333,6 +472,98 @@ def _summarize_raw_keys(raw_json: Any) -> str:
             else:
                 scene_keys_preview.append(f"{idx}:{type(sc).__name__}")
     return f"top_keys={top_keys}; scene_keys=[{', '.join(scene_keys_preview)}]"
+
+
+def _normalize_speaker(raw: Any) -> str:
+    s = str(raw or "narrator").strip().lower().replace(" ", "_")
+    if s in _VALID_SPEAKERS:
+        return s
+    if any(k in s for k in ("tt", "buzurg", "old", "elder", "guard")):
+        return "buzurg_tt"
+    if any(k in s for k in ("shadow", "ghost", "entity", "reflection", "whisper", "echo")):
+        return "shadow_entity"
+    if any(k in s for k in ("female", "meera", "girl", "woman", "lady")):
+        return "female_lead"
+    if any(k in s for k in ("aarav", "protagonist", "hero", "boy")):
+        return "aarav"
+    if "b" == s or "character_b" in s:
+        return "character_b"
+    if "a" == s or "character_a" in s:
+        return "character_a"
+    return "narrator"
+
+
+def _normalize_character(raw: Any, speaker: str) -> str:
+    c = str(raw or "").strip().lower().replace(" ", "_")
+    if c in _VALID_CHARACTERS:
+        return c
+    if any(k in c for k in ("tt", "buzurg", "old", "elder")):
+        return "buzurg_tt"
+    if any(k in c for k in ("shadow", "ghost", "entity", "reflection")):
+        return "shadow_entity"
+    if any(k in c for k in ("aarav", "boy", "hero")):
+        return "aarav"
+    # Infer from speaker if omitted
+    if speaker in ("buzurg_tt", "character_b"):
+        return "buzurg_tt"
+    if speaker == "shadow_entity":
+        return "shadow_entity"
+    return "aarav"
+
+
+def _normalize_env(raw: Any) -> str:
+    e = str(raw or "").strip().lower().replace(" ", "_")
+    if e in _VALID_ENVIRONMENTS:
+        return e
+    if any(k in e for k in ("platform", "station")):
+        return "night_platform"
+    if any(k in e for k in ("corridor", "hallway", "door")):
+        return "dim_corridor"
+    if any(k in e for k in ("lane", "street", "road", "fog")):
+        return "foggy_lane"
+    return "sleeper_coach"
+
+
+def _normalize_pose(raw: Any, emotion: str) -> str:
+    p = str(raw or "").strip().lower().replace(" ", "_")
+    if p in _VALID_POSES:
+        return p
+    if "panic" in p or "panic" in emotion.lower():
+        return "talk_panic"
+    if "shock" in p or "shock" in emotion.lower():
+        return "frozen_shock"
+    if "walk" in p:
+        return "walk_loop"
+    if "point" in p or "warn" in p:
+        return "point_warning"
+    if "shoulder" in p or "turn" in p:
+        return "look_over_shoulder"
+    if "phone" in p or "flash" in p:
+        return "hold_phone_flashlight"
+    if "sway" in p or "loom" in p:
+        return "looming_sway"
+    if "talk" in p:
+        return "talk_calm"
+    return "idle_breathe"
+
+
+def _normalize_camera(raw: Any) -> str:
+    cm = str(raw or "").strip().lower().replace("_", " ")
+    if cm.replace(" ", "_") in _VALID_CAMERA_MOVES:
+        return cm.replace(" ", "_")
+    if any(tok in cm for tok in ("dolly in", "pull in", "push in", "zoom in")):
+        return "dolly_in"
+    if any(tok in cm for tok in ("dolly out", "pull out", "pull back", "zoom out", "out")):
+        return "dolly_out"
+    if "left" in cm:
+        return "pan_left"
+    if "right" in cm:
+        return "pan_right"
+    if "shake" in cm or "hand" in cm:
+        return "shake"
+    if "static" in cm or "hold" in cm:
+        return "static_hold"
+    return "dolly_in"
 
 
 def normalize_script_payload(
@@ -379,27 +610,29 @@ def normalize_script_payload(
                 norm_scenes.append(scene)
                 continue
             sc = _apply_aliases(scene, _SCENE_ALIASES)
-            if sc.get("scene_id") in (None, ""):
-                sc["scene_id"] = idx
-            else:
-                sc["scene_id"] = _coerce_int(sc["scene_id"])
+            sc["scene_id"] = idx if sc.get("scene_id") in (None, "") else _coerce_int(sc["scene_id"])
             if sc.get("duration_sec") not in (None, ""):
                 sc["duration_sec"] = _coerce_int(sc["duration_sec"])
+            else:
+                sc["duration_sec"] = 7
             if isinstance(sc.get("caption_text"), list):
                 sc["caption_text"] = " ".join(str(x) for x in sc["caption_text"]).strip()
             if isinstance(sc.get("sfx"), list):
                 sc["sfx"] = ", ".join(str(x) for x in sc["sfx"]).strip()
+            if isinstance(sc.get("sfx_cue"), list):
+                sc["sfx_cue"] = ", ".join(str(x) for x in sc["sfx_cue"]).strip()
+            sc["sfx_cue"] = str(sc.get("sfx_cue") or sc.get("sfx") or "").strip()
+            sc["sfx"] = str(sc.get("sfx") or sc["sfx_cue"]).strip()
+            sc["emotion"] = str(sc.get("emotion") or "tense").strip()
             if not sc.get("voice_style"):
                 sc["voice_style"] = "quiet tense suspense, measured pacing"
-            raw_speaker = str(sc.get("speaker") or "narrator").strip().lower().replace(" ", "_")
-            if raw_speaker in ("narrator", "character_a", "character_b"):
-                sc["speaker"] = raw_speaker
-            elif "b" in raw_speaker or "ghost" in raw_speaker or "shadow" in raw_speaker or "whisper" in raw_speaker or "reflection" in raw_speaker:
-                sc["speaker"] = "character_b"
-            elif "a" in raw_speaker or "protagonist" in raw_speaker or "aarav" in raw_speaker or "girl" in raw_speaker or "woman" in raw_speaker:
-                sc["speaker"] = "character_a"
-            else:
-                sc["speaker"] = "narrator"
+            sc["speaker"] = _normalize_speaker(sc.get("speaker"))
+            sc["character"] = _normalize_character(sc.get("character"), sc["speaker"])
+            sc["action_pose"] = _normalize_pose(sc.get("action_pose"), sc["emotion"])
+            sc["camera_move"] = _normalize_camera(sc.get("camera_move"))
+            sc["environment"] = _normalize_env(sc.get("environment"))
+            sc["mouth_viseme_hint"] = str(sc.get("mouth_viseme_hint") or "auto").strip()
+            sc["bgm_mood"] = str(sc.get("bgm_mood") or "dark_drone").strip()
             norm_scenes.append(sc)
         data["scenes"] = norm_scenes
 
@@ -421,31 +654,39 @@ def run(
     qa_feedback: str | None = None,
 ) -> dict[str, Any]:
     prompt = (
-        f"You are Script Writer for ShortsFactory AI.\n"
-        f"Write a tight vertical 9:16 YouTube Short script (~{config.channel.target_duration_sec}s, "
-        f"target 40-48s of natural spoken audio, range {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s).\n"
+        f"You are Script Writer for ShortsFactory AI (Hindi Anime Horror & Mystery).\n"
+        f"Write a tight vertical 9:16 animated YouTube Short script (~{config.channel.target_duration_sec}s, "
+        f"target 38-48s of crisp natural spoken Hindi, range {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s).\n"
         f"Topic: {topic.title_idea}\n"
         f"Hook angle: {topic.hook_angle}\n"
         f"Language: {config.channel.language}\n"
         f"Series: {topic.series_info.model_dump_json()}\n"
         f"Visual style bible: {bible.studio_style}\n"
-        f"Characters: {json.dumps([c.model_dump() for c in bible.characters], ensure_ascii=False)}\n"
+        f"Characters available for animation: aarav, buzurg_tt, shadow_entity\n"
+        f"Environments available: sleeper_coach, night_platform, dim_corridor, foggy_lane\n"
+        f"Poses available: idle_breathe, walk_loop, look_over_shoulder, talk_calm, talk_panic, "
+        f"frozen_shock, hold_phone_flashlight, point_warning, looming_sway\n"
+        f"Camera moves: dolly_in, dolly_out, pan_left, pan_right, shake, static_hold\n"
+        f"SFX cues available: whoosh, door_creak, boom, heartbeat, train_horn, footsteps, flicker_buzz\n"
+        f"BGM moods: dark_drone, mystery_tension\n"
         f"Rules:\n"
-        f"- Return STRICT JSON matching the required schema with these EXACT field names:\n"
+        f"- Return STRICT JSON ONLY (no markdown fences) with these EXACT field names:\n"
         f"  Top-level keys: title, series_info (series_name, part, total_parts), language, "
         f"target_duration_sec, hook, scenes, youtube_metadata (description, tags, category_id, contains_synthetic_media).\n"
-        f"  Each object inside 'scenes' MUST use these EXACT keys: scene_id (int 1..N), duration_sec (int 3..15), "
-        f"speaker ('narrator' | 'character_a' | 'character_b'), visual_prompt (string), voiceover_text (string), "
-        f"voice_style (string), caption_text (string), sfx (string).\n"
+        f"  Each object inside 'scenes' (5-7 scenes) MUST use these EXACT keys:\n"
+        f"    scene_id (int 1..N), duration_sec (int 3..12), speaker ('narrator'|'aarav'|'buzurg_tt'|'female_lead'|'shadow_entity'), "
+        f"character ('aarav'|'buzurg_tt'|'shadow_entity'), emotion (string), action_pose (string from list above), "
+        f"mouth_viseme_hint ('auto'), camera_move (string from list above), environment (string from list above), "
+        f"sfx_cue (string from list above), bgm_mood ('dark_drone'|'mystery_tension'), "
+        f"visual_prompt (string), voiceover_text (string), voice_style (string), caption_text (string), sfx (string).\n"
         f"- Do NOT rename keys (never use scene_number, duration, narration, dialogue, image_prompt, or subtitle).\n"
         f"- SPOKEN HINDI STYLE (critical for natural narration when language is 'hi' or 'hi-en'):\n"
         f"  * Use crisp, everyday spoken Indian Hindi (bolchaal ki bhasha) — avoid heavy Sanskritized/literary words.\n"
-        f"  * Write ALL spoken numbers/times as Hindi words in voiceover_text (e.g., 'एक बजकर पंद्रह मिनट', 'सात', 'तीन', NOT digits).\n"
-        f"  * Use natural punctuation pauses (',', '...', '?', '!') inside voiceover_text for suspenseful pacing.\n"
-        f"  * Tag each scene's speaker with 'narrator', 'character_a', or 'character_b' so dialogue/whispers use distinct voices.\n"
-        f"  * WORD COUNT LIMIT: Keep total voiceover_text around 95-115 words across 5-6 scenes (~18-22 words/scene) "
-        f"so natural speech fits cleanly in 40-48 seconds (never write 56s+ walls of text).\n"
-        f"- Each scene duration_sec MUST be 3..15 and total should stay within {config.channel.min_duration_sec}-{config.channel.max_duration_sec}s.\n"
+        f"  * Write ALL spoken numbers/times as Hindi words in voiceover_text (e.g., 'एक बजकर पंद्रह मिनट', NOT digits).\n"
+        f"  * Use natural punctuation pauses (',', '...', '?', '!') for suspenseful pacing.\n"
+        f"  * Include a strong curiosity hook in the first 2 seconds and a brief comment/subscribe CTA at the end.\n"
+        f"  * WORD COUNT LIMIT: Keep total voiceover_text around 90-112 words across 5-6 scenes (~16-20 words/scene) "
+        f"so natural speech lands inside 38-48 seconds (strictly under 60s!).\n"
         f"- Keep voice_style SEPARATE from voiceover_text (never put stage directions inside voiceover_text).\n"
         f"- Include #Shorts in title or description.\n"
         f"- Set youtube_metadata.contains_synthetic_media = true."

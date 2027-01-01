@@ -120,6 +120,7 @@ class GeminiClientWrapper:
         self.config = config
         self.config.assert_no_banned_models()
         self.api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+        self.last_model_used: str | None = None
 
     def _require_key(self) -> str:
         if not self.api_key:
@@ -185,6 +186,18 @@ class GeminiClientWrapper:
             cfg_kwargs["thinking_config"] = types_mod.ThinkingConfig(thinking_budget=int(budget))
         return types_mod.GenerateContentConfig(**cfg_kwargs)
 
+    def _ordered_text_models(self) -> list[str]:
+        """Return deduplicated [text_model, *fallback_text_models]."""
+        candidates = [self.config.models.text_model, *self.config.models.fallback_text_models]
+        seen: set[str] = set()
+        ordered: list[str] = []
+        for m in candidates:
+            clean = (m or "").strip()
+            if clean and clean.lower() not in seen:
+                seen.add(clean.lower())
+                ordered.append(clean)
+        return ordered
+
     def generate_json(
         self,
         prompt: str,
@@ -195,98 +208,140 @@ class GeminiClientWrapper:
         sleep_fn: Callable[[float], None] = time.sleep,
         jitter_fn: Callable[[float, float], float] = random.uniform,
     ) -> tuple[dict[str, Any], float]:
-        """Generate structured JSON using config.models.text_model.
+        """Generate structured JSON across [text_model, *fallback_text_models].
 
+        - Every candidate model is checked by assert_model_allowed_for_cost_mode() BEFORE calling.
+        - Avoids slow strict response_schema unless config.models.use_strict_response_schema is True.
         - Minimizes latency with ThinkingConfig(thinking_budget=0) when configured.
-        - Retries transient 504/DEADLINE_EXCEEDED, 503/UNAVAILABLE, 500, and 429/RESOURCE_EXHAUSTED
-          up to gemini_max_attempts (bounded exponential backoff + jitter), NEVER falling back
-          to paid endpoints.
-        - If strict response_schema triggers a 504/400 schema timeout, drops response_schema on
-          the next attempt and relies on response_mime_type='application/json' + alias normalizer.
+        - On 504/503/500/429, performs bounded jittered retries then automatically switches to the
+          next free-tier model in fallback_text_models (NEVER falling back to paid endpoints).
         """
-        model_name = self.config.models.text_model
-        self.config.assert_model_allowed_for_cost_mode(
-            model_name,
-            purpose=f"{stage}:text_json_generation",
-        )
+        candidate_models = self._ordered_text_models()
+        # Validate EVERY primary & fallback model upfront against zero-spend guard
+        for cand in candidate_models:
+            self.config.assert_model_allowed_for_cost_mode(
+                cand,
+                purpose=f"{stage}:text_json_generation",
+            )
+
         from google.genai import types
 
         client = client_override or self._make_client()
         max_attempts = max(int(self.config.retries.gemini_max_attempts), 1)
-        active_schema = response_schema
-        use_thinking = self.config.models.text_thinking_budget is not None
+        effective_schema = response_schema if self.config.models.use_strict_response_schema else None
 
         response = None
-        for attempt in range(1, max_attempts + 1):
-            gen_config = self._build_gen_config(
-                types,
-                response_schema=active_schema,
-                use_thinking_budget=use_thinking,
-            )
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=gen_config,
+        model_used = candidate_models[0]
+        last_exc: Exception | None = None
+        saw_rate_limit = False
+
+        for idx, model_name in enumerate(candidate_models):
+            model_used = model_name
+            active_schema = effective_schema
+            use_thinking = self.config.models.text_thinking_budget is not None
+            switched_away = False
+
+            for attempt in range(1, max_attempts + 1):
+                gen_config = self._build_gen_config(
+                    types,
+                    response_schema=active_schema,
+                    use_thinking_budget=use_thinking,
                 )
-                break
-            except Exception as exc:
-                rate_limited = _is_rate_limit_error(exc)
-                transient = _is_transient_gemini_error(exc)
-                short_err = str(exc).replace("\n", " ")[:300]
-
-                # Compatibility fallback if a model rejects thinking_budget=0
-                if _is_thinking_unsupported_error(exc) and use_thinking and attempt < max_attempts:
-                    logger.warning(
-                        "[stage=%s model=%s] ThinkingConfig unsupported on attempt %d/%d; retrying without it: %s",
-                        stage, model_name, attempt, max_attempts, short_err,
+                try:
+                    response = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config=gen_config,
                     )
-                    use_thinking = False
-                    continue
+                    self.last_model_used = model_name
+                    break
+                except Exception as exc:
+                    last_exc = exc
+                    rate_limited = _is_rate_limit_error(exc)
+                    transient = _is_transient_gemini_error(exc)
+                    if rate_limited:
+                        saw_rate_limit = True
+                    short_err = str(exc).replace("\n", " ")[:300]
 
-                if rate_limited or transient:
-                    # If constrained decoding stalled with 504 or rejected schema, drop response_schema on retry
-                    if active_schema is not None and _is_deadline_or_schema_error(exc):
+                    # Compatibility fallback if a model rejects thinking_budget=0
+                    if _is_thinking_unsupported_error(exc) and use_thinking:
                         logger.warning(
-                            "[stage=%s model=%s] Dropping strict response_schema after attempt %d/%d error; "
-                            "falling back to JSON mode + prompt keys + alias normalizer.",
-                            stage, model_name, attempt, max_attempts,
+                            "[stage=%s model=%s] ThinkingConfig unsupported on attempt %d/%d; retrying without it: %s",
+                            stage, model_name, attempt, max_attempts, short_err,
                         )
-                        active_schema = None
-
-                    if attempt < max_attempts:
-                        delay = self._compute_retry_delay(
-                            attempt,
-                            is_rate_limit=rate_limited,
-                            jitter_fn=jitter_fn,
-                        )
-                        logger.warning(
-                            "[stage=%s model=%s] Transient Gemini error on attempt %d/%d (%s). "
-                            "Retrying in %.2fs (no paid fallback)...",
-                            stage, model_name, attempt, max_attempts, short_err, delay,
-                        )
-                        sleep_fn(delay)
+                        use_thinking = False
                         continue
 
+                    if rate_limited or transient:
+                        if active_schema is not None and _is_deadline_or_schema_error(exc):
+                            logger.warning(
+                                "[stage=%s model=%s] Dropping strict response_schema after attempt %d/%d error; "
+                                "falling back to JSON mode + alias normalizer.",
+                                stage, model_name, attempt, max_attempts,
+                            )
+                            active_schema = None
+
+                        if attempt < max_attempts:
+                            delay = self._compute_retry_delay(
+                                attempt,
+                                is_rate_limit=rate_limited,
+                                jitter_fn=jitter_fn,
+                            )
+                            logger.warning(
+                                "[stage=%s model=%s] Transient/429 error on attempt %d/%d (%s). "
+                                "Retrying in %.2fs (no paid fallback)...",
+                                stage, model_name, attempt, max_attempts, short_err, delay,
+                            )
+                            sleep_fn(delay)
+                            continue
+
+                        if idx + 1 < len(candidate_models):
+                            next_model = candidate_models[idx + 1]
+                            logger.warning(
+                                "[stage=%s] %s -> %s (free-tier fallback, no paid endpoints) after %d attempt(s): %s",
+                                stage, model_name, next_model, attempt, short_err,
+                            )
+                            switched_away = True
+                            break
+
+                        logger.error(
+                            "[stage=%s model=%s] Exhausted %d/%d attempts across all %d free-tier model(s): %s",
+                            stage, model_name, attempt, max_attempts, len(candidate_models), short_err,
+                        )
+                        break
+
+                    # Non-retryable error (e.g., 404 model not found on account) -> try next fallback if available
+                    if idx + 1 < len(candidate_models) and _error_status_code(exc) in (404, 400):
+                        next_model = candidate_models[idx + 1]
+                        logger.warning(
+                            "[stage=%s] %s -> %s (free-tier fallback after non-transient %s): %s",
+                            stage, model_name, next_model, _error_status_code(exc), short_err,
+                        )
+                        switched_away = True
+                        break
+
                     logger.error(
-                        "[stage=%s model=%s] Exhausted %d/%d attempts: %s",
+                        "[stage=%s model=%s] Non-retryable Gemini error on attempt %d/%d: %s",
                         stage, model_name, attempt, max_attempts, short_err,
                     )
-                    if rate_limited:
-                        raise GeminiFreeTierRateLimitError(
-                            f"[stage={stage} model={model_name}] Gemini free-tier rate limit (HTTP 429) "
-                            f"after {attempt} attempt(s). Halting cleanly — refusing any paid fallback."
-                        ) from exc
-                    raise GeminiTransientError(
-                        f"[stage={stage} model={model_name}] Gemini transient error after {attempt} attempt(s): "
-                        f"{short_err}"
-                    ) from exc
+                    raise
 
-                logger.error(
-                    "[stage=%s model=%s] Non-retryable Gemini error on attempt %d/%d: %s",
-                    stage, model_name, attempt, max_attempts, short_err,
-                )
-                raise
+            if response is not None:
+                break
+            if not switched_away and idx + 1 >= len(candidate_models):
+                break
+
+        if response is None:
+            short_last = str(last_exc).replace("\n", " ")[:300] if last_exc else "unknown error"
+            if saw_rate_limit and not _is_transient_gemini_error(last_exc or RuntimeError("")):
+                raise GeminiFreeTierRateLimitError(
+                    f"[stage={stage} models={candidate_models}] Gemini free-tier rate limit (HTTP 429) "
+                    f"across all free-tier fallback models. Halting cleanly — refusing any paid fallback."
+                ) from last_exc
+            raise GeminiTransientError(
+                f"[stage={stage} models={candidate_models}] Gemini transient/429 error across all "
+                f"free-tier model(s) (last={model_used}): {short_last}"
+            ) from last_exc
 
         raw_text = (getattr(response, "text", None) or "{}")
         parsed = json.loads(_strip_json_fences(raw_text))
