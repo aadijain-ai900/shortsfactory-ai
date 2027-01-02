@@ -1,1 +1,13 @@
-[]
+[
+  {
+    "run_id": "2027-01-02_001",
+    "topic_id": "hindi_anime_horror_ratsaf1_001",
+    "title": "Coach S-7 ka Rahasya | Raat Ka Safar (Part 1)",
+    "title_hash": "e480d218202ff7fc1691c3e0db56d59bc5ffe1070f084205d3a142240fac589d",
+    "premise_hash": "d1034ccf3967d3804712d0fee317cc33cf323db61338c99953ec64a3a5c1974c",
+    "series_name": "Raat Ka Safar",
+    "part": 1,
+    "total_parts": 6,
+    "recorded_at": "2027-01-02T04:24:11.620654+00:00"
+  }
+]
